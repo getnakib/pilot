@@ -1,5 +1,7 @@
 package host.nakib.pilot
 
+import kotlinx.coroutines.CancellationException
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -118,7 +120,10 @@ class PilotState(val store: Store, private val appContext: android.content.Conte
     suspend fun refresh(screen: Screen) = refreshInternal(screen, force = true, entry = false)
 
     /** Screen entry: lists fetch now, machine/usage/metrics if stale. */
-    suspend fun onEntry(screen: Screen) = refreshInternal(screen, force = false, entry = true)
+    suspend fun onEntry(screen: Screen) {
+        error = null
+        refreshInternal(screen, force = false, entry = true)
+    }
 
     /** Poll tick (1s): fetches only what is due for the visible screen. */
     suspend fun poll(screen: Screen) = refreshInternal(screen, force = false, entry = false)
@@ -203,8 +208,9 @@ class PilotState(val store: Store, private val appContext: android.content.Conte
                             Engine.observeMachine(appContext, store, fetched)
                         }
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         noteFailure(e)
-                        withContext(Dispatchers.Main) { error = e.message }
+                        withContext(Dispatchers.Main) { error = Logic.cleanError(e) }
                     }
                 }
                 var usageNow = usage
@@ -215,6 +221,7 @@ class PilotState(val store: Store, private val appContext: android.content.Conte
                         val fetchedUsage = usageNow
                         withContext(Dispatchers.Main) { usage = fetchedUsage }
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         noteFailure(e)
                     }
                 }
@@ -234,6 +241,7 @@ class PilotState(val store: Store, private val appContext: android.content.Conte
                             lastMetricsMs = System.currentTimeMillis()
                             withContext(Dispatchers.Main) { metrics = m }
                         } catch (e: Exception) {
+                            if (e is CancellationException) throw e
                             noteFailure(e)
                         }
                     }
@@ -269,14 +277,16 @@ class PilotState(val store: Store, private val appContext: android.content.Conte
                             }
                             lastListMs[screen] = System.currentTimeMillis()
                         } catch (e: Exception) {
+                            if (e is CancellationException) throw e
                             noteFailure(e)
                         }
                     }
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             noteFailure(e)
-            error = e.message
+            error = Logic.cleanError(e)
         }
         val failed = failure
         if (failed != null) {

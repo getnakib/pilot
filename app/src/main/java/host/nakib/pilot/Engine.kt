@@ -1,5 +1,7 @@
 package host.nakib.pilot
 
+import kotlinx.coroutines.CancellationException
+
 import android.content.Context
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -23,7 +25,7 @@ object Engine {
         notifyStateTransitions(context, store, machine, state)
         // One usage fetch per check, shared by thresholds + schedule.
         val usage = if ((store.alertsOn || store.anyChannelOn) && store.alertEgress || store.scheduleOn) {
-            try { api.usage() } catch (e: Exception) { null }
+            try { api.usage() } catch (e: Exception) { if (e is CancellationException) throw e; null }
         } else null
         checkThresholds(context, store, api, machine, state, usage)
         if (state == Logic.MachineState.RUNNING &&
@@ -144,6 +146,7 @@ object Engine {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             // Threshold checks are best-effort; next check retries.
         }
         store.alertFiredKeys = gate.snapshot()
@@ -169,6 +172,7 @@ object Engine {
             store.lastContainerStates =
                 current.entries.joinToString("\n") { "${it.key}=${it.value}" }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             // Docker may be absent; stay silent.
         }
     }
@@ -206,7 +210,8 @@ object Engine {
                         store.alertAwake, 108, Notify.CH_STATE,
                     )
                 } catch (e: Exception) {
-                    store.addActivity("Schedule wake failed · ${e.message}")
+                    if (e is CancellationException) throw e
+                    store.addActivity("Schedule wake failed · ${Logic.cleanError(e) ?: "Failed"}")
                 }
             }
             Logic.ScheduleAction.PAUSE_AT_END -> {
@@ -214,7 +219,8 @@ object Engine {
                     api.lifecycle(machine.id, "suspend")
                     store.addActivity("Schedule · Pause")
                 } catch (e: Exception) {
-                    store.addActivity("Schedule pause failed · ${e.message}")
+                    if (e is CancellationException) throw e
+                    store.addActivity("Schedule pause failed · ${Logic.cleanError(e) ?: "Failed"}")
                 }
             }
             Logic.ScheduleAction.NONE -> {
@@ -230,6 +236,7 @@ object Engine {
                             api.renewActivityLease(machine.id)
                             store.leaseRenewedMs = now
                         } catch (e: Exception) {
+                            if (e is CancellationException) throw e
                             // Best effort.
                         }
                     }
@@ -267,6 +274,7 @@ object Engine {
                         waitForState(api, machine.id, setOf("running"), 90_000)
                         resumed = true
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         lastError = e
                         delay(5_000)
                     }
@@ -283,11 +291,12 @@ object Engine {
                 "Protection cycle · ${downtimeSec}s", true, 109, Notify.CH_STATE,
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             store.protectionFailed = true
             incident(
                 context, store, "protection_failed", machine.name,
-                "Protection cycle failed · ${e.message}",
-                "Protection failed · ${e.message}", true, 110, Notify.CH_ALERTS,
+                "Protection cycle failed · ${Logic.cleanError(e) ?: "Failed"}",
+                "Protection failed · ${Logic.cleanError(e) ?: "Failed"}", true, 110, Notify.CH_ALERTS,
             )
         } finally {
             store.cycleInProgressUntilMs = 0L
@@ -373,6 +382,7 @@ object Engine {
             }
             m to u
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             null to null
         }
     }

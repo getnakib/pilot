@@ -1,5 +1,7 @@
 package host.nakib.pilot
 
+import kotlinx.coroutines.CancellationException
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -197,7 +199,8 @@ fun OverviewScreen(state: PilotState) {
                 state.store.addActivity("${machine.name} · $label")
                 state.refresh(Screen.Overview)
             } catch (e: Exception) {
-                toast(context, e.message ?: "Failed")
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Failed")
             }
         }
     }
@@ -302,7 +305,8 @@ fun OverviewScreen(state: PilotState) {
                                         state.store.addActivity("${machine.name} · Restart")
                                         state.refresh(Screen.Overview)
                                     } catch (e: Exception) {
-                                        toast(context, e.message ?: "Failed")
+                                        if (e is CancellationException) throw e
+                                        toast(context, Logic.cleanError(e) ?: "Failed")
                                     }
                                 }
                             }
@@ -327,7 +331,8 @@ fun OverviewScreen(state: PilotState) {
                                         }
                                         state.refresh(Screen.Overview)
                                     } catch (e: Exception) {
-                                        toast(context, e.message ?: "Failed")
+                                        if (e is CancellationException) throw e
+                                        toast(context, Logic.cleanError(e) ?: "Failed")
                                     }
                                 }
                             }
@@ -552,7 +557,8 @@ fun ContainersScreen(state: PilotState) {
                 }
                 state.refresh(Screen.Containers)
             } catch (e: Exception) {
-                toast(context, e.message ?: "Failed")
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Failed")
             }
         }
     }
@@ -773,7 +779,8 @@ fun TerminalScreen(state: PilotState) {
                                 if (result.exitCode != 0) output += "[exit ${result.exitCode}]\n"
                                 input = ""
                             } catch (e: Exception) {
-                                output += "${e.message}\n"
+                                if (e is CancellationException) throw e
+                                Logic.cleanError(e)?.let { output += "$it\n" }
                             } finally {
                                 busy = false
                             }
@@ -859,6 +866,7 @@ fun PortsScreen(state: PilotState) {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(port.url)))
                             } catch (e: Exception) {
+                                if (e is CancellationException) throw e
                                 toast(context, "No browser")
                             }
                         }
@@ -870,7 +878,8 @@ fun PortsScreen(state: PilotState) {
                                     withContext(Dispatchers.IO) { api.unpublishPort(id, port.port) }
                                     state.refresh(Screen.Ports)
                                 } catch (e: Exception) {
-                                    toast(context, e.message ?: "Failed")
+                                    if (e is CancellationException) throw e
+                                    toast(context, Logic.cleanError(e) ?: "Failed")
                                 }
                             }
                         }
@@ -910,7 +919,8 @@ fun PortsScreen(state: PilotState) {
                                 }
                                 state.refresh(Screen.Ports)
                             } catch (e: Exception) {
-                                toast(context, e.message ?: "Failed")
+                                if (e is CancellationException) throw e
+                                toast(context, Logic.cleanError(e) ?: "Failed")
                             }
                         }
                     },

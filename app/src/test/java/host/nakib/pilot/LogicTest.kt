@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CancellationException
+import java.io.IOException
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -133,5 +135,16 @@ class LogicTest {
         assertEquals(2_000L, Logic.POLL_TRANSITION_MS)
         assertEquals(5_000L, Logic.POLL_METRICS_MS)
         assertEquals(15_000L, Logic.POLL_USAGE_MS)
+    }
+
+    @Test fun cancellationNeverSurfacesAsError() {
+        assertEquals(null, Logic.cleanError(
+            CancellationException("The coroutine was canceled because it left the composition")))
+        assertEquals(null, Logic.cleanError(
+            RuntimeException("The coroutine was canceled because it left the composition")))
+        assertEquals("Network error", Logic.cleanError(IOException("timeout")))
+        assertEquals("Machine not running",
+            Logic.cleanError(ApiException(409, "machine_not_running", "Machine not running")))
+        assertEquals("Failed", Logic.cleanError(RuntimeException("")))
     }
 }

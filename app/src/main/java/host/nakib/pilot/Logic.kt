@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.net.URI
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 
 /** Pure decision logic shared by UI, worker and foreground guard. Unit-tested. */
 object Logic {
@@ -187,4 +189,20 @@ object Logic {
 
     fun telegramText(machine: String, message: String): String =
         if (machine.isBlank()) message else "$machine · $message"
+
+    /**
+     * User-facing error text, or null when nothing should be shown.
+     * Cancellation (switching screens mid-fetch, leaving composition) is
+     * normal and always silent. Real API errors pass through clean.
+     */
+    fun cleanError(e: Throwable): String? {
+        if (e is CancellationException) return null
+        val message = e.message?.trim().orEmpty()
+        if (message.contains("coroutine was canceled", ignoreCase = true) ||
+            message.contains("left the composition", ignoreCase = true) ||
+            message.contains("Job was cancelled", ignoreCase = true)
+        ) return null
+        if (e is IOException) return "Network error"
+        return message.ifBlank { "Failed" }.take(200)
+    }
 }

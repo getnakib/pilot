@@ -1,5 +1,7 @@
 package host.nakib.pilot
 
+import kotlinx.coroutines.CancellationException
+
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +65,8 @@ object Channels {
                 }
             }
         } catch (e: Exception) {
-            Result.failure(Exception((e.message ?: "Telegram send failed").replace(token, "***")))
+            if (e is CancellationException) throw e
+            Result.failure(Exception((Logic.cleanError(e) ?: "Telegram send failed").replace(token, "***")))
         }
     }
 
@@ -88,7 +91,8 @@ object Channels {
                 else Result.failure(Exception("Webhook HTTP ${resp.code}"))
             }
         } catch (e: Exception) {
-            Result.failure(Exception(e.message ?: "Webhook send failed"))
+            if (e is CancellationException) throw e
+            Result.failure(Exception(Logic.cleanError(e) ?: "Webhook send failed"))
         }
     }
 

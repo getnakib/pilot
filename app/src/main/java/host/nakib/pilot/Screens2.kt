@@ -1,5 +1,7 @@
 package host.nakib.pilot
 
+import kotlinx.coroutines.CancellationException
+
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,7 +92,8 @@ fun FilesScreen(state: PilotState) {
                 val list = withContext(Dispatchers.IO) { api.listFiles(id, path) }
                 entries = list
             } catch (e: Exception) {
-                toast(context, e.message ?: "Failed")
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Failed")
             }
         }
     }
@@ -119,7 +122,8 @@ fun FilesScreen(state: PilotState) {
                 toast(context, "Uploaded")
                 reloadTick++
             } catch (e: Exception) {
-                toast(context, e.message ?: "Upload failed")
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Upload failed")
             }
         }
     }
@@ -144,7 +148,8 @@ fun FilesScreen(state: PilotState) {
                 }
                 toast(context, "Downloaded")
             } catch (e: Exception) {
-                toast(context, e.message ?: "Download failed")
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Download failed")
             }
         }
     }
@@ -162,7 +167,8 @@ fun FilesScreen(state: PilotState) {
                     reloadTick++
                 }
             } catch (e: Exception) {
-                toast(context, e.message ?: "Failed")
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Failed")
             }
         }
     }
@@ -243,7 +249,8 @@ fun FilesScreen(state: PilotState) {
                                         }
                                         previewName = entry.name
                                     } catch (e: Exception) {
-                                        toast(context, e.message ?: "Failed")
+                                        if (e is CancellationException) throw e
+                                        toast(context, Logic.cleanError(e) ?: "Failed")
                                     }
                                 }
                             }
@@ -516,7 +523,8 @@ fun ProcessesScreen(state: PilotState) {
                             }
                             state.refresh(Screen.Processes)
                         } catch (e: Exception) {
-                            toast(context, e.message ?: "Failed")
+                            if (e is CancellationException) throw e
+                            toast(context, Logic.cleanError(e) ?: "Failed")
                         }
                     }
                 }) { Text("Kill", color = PilotColors.Red) }
@@ -560,7 +568,8 @@ fun LogsScreen(state: PilotState) {
                         }
                         containerLog = result.stdout + result.stderr
                     } catch (e: Exception) {
-                        containerLog = e.message ?: ""
+                        if (e is CancellationException) throw e
+                        containerLog = Logic.cleanError(e) ?: containerLog
                     }
                 }
             } else if (!containerMode) {
@@ -603,7 +612,8 @@ fun LogsScreen(state: PilotState) {
                                 }
                                 containerLog = result.stdout + result.stderr
                             } catch (e: Exception) {
-                                toast(context, e.message ?: "Failed")
+                                if (e is CancellationException) throw e
+                                toast(context, Logic.cleanError(e) ?: "Failed")
                             }
                         }
                     }
@@ -752,7 +762,8 @@ fun SnapshotsScreen(state: PilotState) {
                                 nameText = ""
                                 state.refresh(Screen.Snapshots)
                             } catch (e: Exception) {
-                                toast(context, e.message ?: "Failed")
+                                if (e is CancellationException) throw e
+                                toast(context, Logic.cleanError(e) ?: "Failed")
                             }
                         }
                     },
@@ -784,7 +795,8 @@ fun SnapshotsScreen(state: PilotState) {
                             state.store.addActivity("Restore · ${snapshot.name}")
                             state.refresh(Screen.Snapshots)
                         } catch (e: Exception) {
-                            toast(context, e.message ?: "Failed")
+                            if (e is CancellationException) throw e
+                            toast(context, Logic.cleanError(e) ?: "Failed")
                         }
                     }
                 }) { Text("Restore", color = PilotColors.Red) }
@@ -811,7 +823,8 @@ fun SnapshotsScreen(state: PilotState) {
                             withContext(Dispatchers.IO) { api.deleteSnapshot(snapshot.id) }
                             state.refresh(Screen.Snapshots)
                         } catch (e: Exception) {
-                            toast(context, e.message ?: "Failed")
+                            if (e is CancellationException) throw e
+                            toast(context, Logic.cleanError(e) ?: "Failed")
                         }
                     }
                 }) { Text("Delete", color = PilotColors.Red) }
@@ -954,7 +967,8 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                                         }
                                         state.refresh(Screen.Settings)
                                     } catch (e: Exception) {
-                                        toast(context, e.message ?: "Failed")
+                                        if (e is CancellationException) throw e
+                                        toast(context, Logic.cleanError(e) ?: "Failed")
                                     }
                                 }
                             }

@@ -1,5 +1,7 @@
 package host.nakib.pilot
 
+import kotlinx.coroutines.CancellationException
+
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -28,6 +30,7 @@ class CheckWorker(context: Context, params: WorkerParameters) :
             Engine.check(applicationContext, source = "worker")
             Result.success()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Result.retry()
         }
     }
@@ -67,6 +70,7 @@ class GuardService : Service() {
                 try {
                     Engine.check(this@GuardService, source = "guard")
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     // Next tick retries; never crash the guard.
                 }
                 delay(60_000)
