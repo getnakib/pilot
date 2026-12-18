@@ -333,8 +333,8 @@ fun PilotRoot() {
 
     // Polling stops when backgrounded/screen off (Background guard is the
     // only background checker). Tick is 1s but fetches only what is due:
-    // machine 10s (2s in transitions), metrics 30s, usage 60s, lists
-    // 30-60s + on entry. No visible loading anywhere.
+    // machine/metrics 5s (2s in transitions), usage 15s, lists
+    // 10-15s + on entry. No visible loading anywhere.
     var resumed by remember { mutableStateOf(true) }
     DisposableEffect(context) {
         val activity = context as? ComponentActivity

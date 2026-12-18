@@ -131,13 +131,18 @@ object Logic {
         return "%.1f %s".format(v, units[i])
     }
 
-    // ---- Polling policy (rate-limit friendly) ----
-    const val POLL_MACHINE_MS = 10_000L
+    // ---- Polling policy (realtime-fast, efficient) ----
+    // No documented push stream exists for machine state/metrics (SSE is
+    // exec output + desktop watch, WebSockets are terminal/VNC, lifecycle
+    // webhooks need a public HTTPS server), so foreground polling stays
+    // fast: only the visible screen fetches, requests coalesce, 429/5xx
+    // back off, and polling stops when backgrounded.
+    const val POLL_MACHINE_MS = 5_000L
     const val POLL_TRANSITION_MS = 2_000L
-    const val POLL_METRICS_MS = 30_000L
-    const val POLL_USAGE_MS = 60_000L
-    const val POLL_LIST_FAST_MS = 30_000L
-    const val POLL_LIST_SLOW_MS = 60_000L
+    const val POLL_METRICS_MS = 5_000L
+    const val POLL_USAGE_MS = 15_000L
+    const val POLL_LIST_FAST_MS = 10_000L
+    const val POLL_LIST_SLOW_MS = 15_000L
 
     /** Exponential backoff for 429/5xx: Retry-After wins, capped 5 min. */
     fun backoffMs(consecutiveFailures: Int, retryAfterSeconds: Long?): Long {

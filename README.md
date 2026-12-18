@@ -7,10 +7,13 @@ ports, files, processes, logs, snapshots, activity, settings.
 
 - Instant UI from local cache, realtime background refresh, swipe down to reload.
 - No loading wheel, no visible refresh indicator: data updates in place.
-- Rate-limit friendly polling: machine 10s (2s during transitions),
-  metrics 30s, usage 60s, lists 30-60s and on entry; polling stops when
-  the app is backgrounded; 429/5xx back off exponentially (Retry-After
-  honoured). Overview is ~9 requests/min foreground.
+- Realtime-fast polling (InstaBox has no push stream for state/metrics:
+  SSE is exec output and desktop watch, WebSockets are terminal/VNC, and
+  lifecycle webhooks need a public HTTPS server): machine and metrics
+  5s (2s during transitions), usage 15s, lists 10-15s and on entry;
+  only the visible screen fetches, requests coalesce, polling stops when
+  backgrounded, 429/5xx back off exponentially (Retry-After honoured).
+  Overview is ~28 requests/min foreground, down from ~36.
 - Native notifications plus optional Telegram and webhook channels for
   sleep / awake / cooldown / disk / egress / container exit, cap
   protection and keep-awake schedule. Channels default off.
