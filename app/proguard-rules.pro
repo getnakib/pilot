@@ -1,0 +1,3 @@
+-keep class host.nakib.pilot.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

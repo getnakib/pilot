@@ -1,0 +1,86 @@
+name: Android
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag to publish a Release for (e.g. v0.1.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.8.1'
+          cache-provider: basic
+      - name: Generate wrapper if missing
+        run: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 9.8.1 --distribution-type bin
+          fi
+          chmod +x gradlew
+      - name: Decode signing keystore
+        env:
+          PILOT_KEYSTORE_B64: ${{ secrets.PILOT_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$PILOT_KEYSTORE_B64" ]; then
+            echo "$PILOT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pilot.p12"
+            echo "PILOT_KEYSTORE=$RUNNER_TEMP/pilot.p12" >> "$GITHUB_ENV"
+          fi
+      - name: Test, lint, build
+        env:
+          PILOT_KEYSTORE_PASSWORD: ${{ secrets.PILOT_KEYSTORE_PASSWORD }}
+          PILOT_KEY_ALIAS: pilot
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/Pilot.apk
+          ls -lh dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Pilot-apk
+          path: dist/Pilot.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gradle-wrapper
+          path: |
+            gradlew
+            gradlew.bat
+            gradle/wrapper/gradle-wrapper.jar
+            gradle/wrapper/gradle-wrapper.properties
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Pilot-apk
+          path: dist
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          files: dist/*.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: true
