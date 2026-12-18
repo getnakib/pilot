@@ -137,14 +137,15 @@ object Logic {
     // No documented push stream exists for machine state/metrics (SSE is
     // exec output + desktop watch, WebSockets are terminal/VNC, lifecycle
     // webhooks need a public HTTPS server), so foreground polling stays
-    // fast: only the visible screen fetches, requests coalesce, 429/5xx
+    // fast at a consistent 3s: only the visible screen fetches,
+    // requests coalesce, 429/5xx
     // back off, and polling stops when backgrounded.
-    const val POLL_MACHINE_MS = 5_000L
-    const val POLL_TRANSITION_MS = 2_000L
-    const val POLL_METRICS_MS = 5_000L
-    const val POLL_USAGE_MS = 15_000L
-    const val POLL_LIST_FAST_MS = 10_000L
-    const val POLL_LIST_SLOW_MS = 15_000L
+    const val POLL_MACHINE_MS = 3_000L
+    const val POLL_TRANSITION_MS = 3_000L
+    const val POLL_METRICS_MS = 3_000L
+    const val POLL_USAGE_MS = 3_000L
+    const val POLL_LIST_FAST_MS = 3_000L
+    const val POLL_LIST_SLOW_MS = 3_000L
 
     /** Exponential backoff for 429/5xx: Retry-After wins, capped 5 min. */
     fun backoffMs(consecutiveFailures: Int, retryAfterSeconds: Long?): Long {

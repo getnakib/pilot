@@ -9,11 +9,10 @@ ports, files, processes, logs, snapshots, activity, settings.
 - No loading wheel, no visible refresh indicator: data updates in place.
 - Realtime-fast polling (InstaBox has no push stream for state/metrics:
   SSE is exec output and desktop watch, WebSockets are terminal/VNC, and
-  lifecycle webhooks need a public HTTPS server): machine and metrics
-  5s (2s during transitions), usage 15s, lists 10-15s and on entry;
-  only the visible screen fetches, requests coalesce, polling stops when
-  backgrounded, 429/5xx back off exponentially (Retry-After honoured).
-  Overview is ~28 requests/min foreground, down from ~36.
+  lifecycle webhooks need a public HTTPS server): every visible-screen
+  fetch runs every 3s, transitions included; only the visible screen
+  fetches, requests coalesce, polling stops when backgrounded, 429/5xx
+  back off exponentially (Retry-After honoured).
 - Native notifications plus optional Telegram and webhook channels for
   sleep / awake / cooldown / disk / egress / container exit, cap
   protection and keep-awake schedule. Channels default off.

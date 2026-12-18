@@ -131,10 +131,10 @@ class LogicTest {
     }
 
     @Test fun pollIntervalsAreRateFriendly() {
-        assertEquals(5_000L, Logic.POLL_MACHINE_MS)
-        assertEquals(2_000L, Logic.POLL_TRANSITION_MS)
-        assertEquals(5_000L, Logic.POLL_METRICS_MS)
-        assertEquals(15_000L, Logic.POLL_USAGE_MS)
+        assertEquals(3_000L, Logic.POLL_MACHINE_MS)
+        assertEquals(3_000L, Logic.POLL_TRANSITION_MS)
+        assertEquals(3_000L, Logic.POLL_METRICS_MS)
+        assertEquals(3_000L, Logic.POLL_USAGE_MS)
     }
 
     @Test fun cancellationNeverSurfacesAsError() {

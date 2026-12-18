@@ -575,7 +575,7 @@ fun LogsScreen(state: PilotState) {
             } else if (!containerMode) {
                 state.refresh(Screen.Logs)
             }
-            delay(5_000)
+            delay(3_000)
         }
     }
 
