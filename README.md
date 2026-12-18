@@ -32,3 +32,7 @@ foreground "Background guard" service for near-realtime notifications and
 cap-protection cycling while it runs. With the guard off and the app
 closed, incident notifications can lag up to ~15 minutes and a protection
 cycle can be missed; the web companion remains the always-on watcher.
+
+Fonts: bundled subset of Noto Sans / Noto Sans Mono (SIL Open Font
+License 1.1) in `app/src/main/res/font/`, so the app does not inherit
+decorative system/theme fonts.

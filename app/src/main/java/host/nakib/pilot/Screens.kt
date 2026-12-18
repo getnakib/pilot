@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -57,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,7 +75,7 @@ import java.util.Locale
 fun ScreenScaffold(title: String, state: PilotState, content: @Composable () -> Unit) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -86,10 +86,15 @@ fun ScreenScaffold(title: String, state: PilotState, content: @Composable () -> 
             ) {
                 Text(
                     title, color = PilotColors.Text, fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                if (state.refreshing) {
-                    Text("Updating", color = PilotColors.Muted, fontSize = 13.sp)
+                if (state.refreshing && state.hasKey) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Updating", color = PilotColors.Muted, fontSize = 13.sp,
+                        maxLines = 1, softWrap = false,
+                    )
                 }
             }
             state.error?.let { err ->
@@ -97,7 +102,20 @@ fun ScreenScaffold(title: String, state: PilotState, content: @Composable () -> 
                 Text(err, color = PilotColors.Red, fontSize = 14.sp)
             }
         }
-        item { content() }
+        item {
+            if (!state.hasKey && title != "Settings") {
+                Card {
+                    SectionTitle("API key")
+                    Spacer(Modifier.height(12.dp))
+                    ActionButton(
+                        "Open Settings", Icons.Filled.Settings, filled = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { state.openSettings() }
+                }
+            } else {
+                content()
+            }
+        }
     }
 }
 
@@ -203,7 +221,11 @@ fun OverviewScreen(state: PilotState) {
                     Text(
                         machine?.name ?: "—", color = PilotColors.Text,
                         fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Spacer(Modifier.width(12.dp))
                     val (label, color) = when (machineState) {
                         Logic.MachineState.RUNNING -> "Running" to PilotColors.Green
                         Logic.MachineState.PAUSED -> "Paused" to PilotColors.Amber
@@ -259,7 +281,7 @@ fun OverviewScreen(state: PilotState) {
                 if (machineState == Logic.MachineState.PAUSED) {
                     Spacer(Modifier.height(6.dp))
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("Run cap 2 h → 8 h", color = PilotColors.Muted, fontSize = 13.sp)
+                        Text("Run cap 2 h → 8 h", color = PilotColors.Muted, fontSize = 13.sp, maxLines = 1, softWrap = false)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -399,7 +421,8 @@ fun OverviewScreen(state: PilotState) {
                     val daysLeft = ((periodEnd - nowMs) / 86400_000L).coerceAtLeast(0)
                     val frac = (nowMs - periodStart).toFloat() / (periodEnd - periodStart)
                     UsageBar(
-                        "Period ${formatDateTime(periodStart).substringBefore(" ")} – ${formatDateTime(periodEnd)}",
+                        "Period ${formatDateTime(periodStart).substringBeforeLast(" ")} – " +
+                            formatDateTime(periodEnd).substringBeforeLast(" "),
                         "$daysLeft days left",
                         frac,
                     )
@@ -439,12 +462,12 @@ fun OverviewScreen(state: PilotState) {
                         Text(
                             SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(samples.first().tsMs)),
                             color = PilotColors.Muted, fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
                         )
                         Text(
                             SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(samples.last().tsMs)),
                             color = PilotColors.Muted, fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
                         )
                     }
                 }
@@ -549,19 +572,21 @@ fun ContainersScreen(state: PilotState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionTitle("Containers")
                     Text(
                         "${state.containers.size}", color = PilotColors.Muted,
-                        fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                        fontFamily = PilotMono, fontSize = 15.sp,
+                        maxLines = 1, softWrap = false,
                     )
+                    if (!running) {
+                        StatusPill("Paused", PilotColors.Amber)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
-                ActionButton("Run container", Icons.Filled.Add, filled = true, enabled = running) {
+                ActionButton(
+                    "Run container", Icons.Filled.Add, filled = true, enabled = running,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     showRun = true
-                }
-                if (!running) {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Paused", color = PilotColors.Amber, fontSize = 14.sp)
                 }
             }
             state.containers.forEach { container ->
@@ -584,7 +609,7 @@ fun ContainersScreen(state: PilotState) {
                             if (container.ports.isNotBlank()) {
                                 Text(
                                     container.ports, color = PilotColors.Muted, fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = PilotMono,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -595,7 +620,7 @@ fun ContainersScreen(state: PilotState) {
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(container.status, color = PilotColors.Muted, fontSize = 13.sp)
+                    Text(container.status, color = PilotColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (container.state == "running") {
@@ -623,7 +648,7 @@ fun ContainersScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { showRun = false },
             containerColor = PilotColors.Surface,
-            title = { Text("Run container", color = PilotColors.Text) },
+            title = { Text("Run container", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PilotTextField(image, { image = it }, "Image")
@@ -664,7 +689,7 @@ fun ContainersScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
             containerColor = PilotColors.Surface,
-            title = { Text("Remove ${container.name}?", color = PilotColors.Text) },
+            title = { Text("Remove ${container.name}?", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = null
@@ -700,7 +725,17 @@ fun TerminalScreen(state: PilotState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionTitle(machine?.name ?: "Terminal")
+                    if (machine != null) {
+                        Text(
+                            machine.name, color = PilotColors.Text, fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            softWrap = false, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                     StatusPill(
                         if (running) "Running" else "Paused",
                         if (running) PilotColors.Green else PilotColors.Amber,
@@ -717,7 +752,7 @@ fun TerminalScreen(state: PilotState) {
                             Text(
                                 output.ifBlank { "$" },
                                 color = Color(0xFFC9E7DE),
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = PilotMono,
                                 fontSize = 13.sp,
                             )
                         }
@@ -778,14 +813,17 @@ fun PortsScreen(state: PilotState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionTitle("Ports")
                     Text(
                         "${state.ports.size}", color = PilotColors.Muted,
-                        fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                        fontFamily = PilotMono, fontSize = 15.sp,
+                        maxLines = 1, softWrap = false,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                ActionButton("Publish port", Icons.Filled.Add, filled = true) {
+                ActionButton(
+                    "Publish port", Icons.Filled.Add, filled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     showPublish = true
                 }
             }
@@ -801,10 +839,12 @@ fun PortsScreen(state: PilotState) {
                                 port.name.ifBlank { "Port ${port.port}" },
                                 color = PilotColors.Text, fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 "${port.port} · ${port.access}",
                                 color = PilotColors.Muted, fontSize = 13.sp,
+                                maxLines = 1, softWrap = false,
                             )
                         }
                         StatusPill(port.protocol.uppercase(), PilotColors.Teal)
@@ -813,7 +853,7 @@ fun PortsScreen(state: PilotState) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             port.url, color = PilotColors.Teal, fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PilotMono,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -851,7 +891,7 @@ fun PortsScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { showPublish = false },
             containerColor = PilotColors.Surface,
-            title = { Text("Publish port", color = PilotColors.Text) },
+            title = { Text("Publish port", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PilotTextField(portText, { portText = it.filter { c -> c.isDigit() } }, "Port", keyboardType = KeyboardType.Number)

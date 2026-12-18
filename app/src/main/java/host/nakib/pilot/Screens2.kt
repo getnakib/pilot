@@ -45,7 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -187,7 +186,7 @@ fun FilesScreen(state: PilotState) {
                     }
                     Text(
                         path, color = PilotColors.Text, fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold, fontFamily = PilotMono,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -207,7 +206,7 @@ fun FilesScreen(state: PilotState) {
                 }
             }
             if (!running) {
-                Card { Text("Paused", color = PilotColors.Amber, fontSize = 15.sp) }
+                Card { StatusPill("Paused", PilotColors.Amber) }
             }
             entries.forEach { entry ->
                 Card {
@@ -269,6 +268,8 @@ fun FilesScreen(state: PilotState) {
                                 if (entry.type == "dir") formatDateTime(entry.modTimeMs)
                                 else "${Logic.formatBytes(entry.size)} · ${formatDateTime(entry.modTimeMs)}",
                                 color = PilotColors.Muted, fontSize = 12.sp,
+                                maxLines = 1, softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -309,7 +310,7 @@ fun FilesScreen(state: PilotState) {
                                 item {
                                     Text(
                                         previewText, color = PilotColors.Text,
-                                        fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                                        fontFamily = PilotMono, fontSize = 12.sp,
                                     )
                                 }
                             }
@@ -329,7 +330,7 @@ fun FilesScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { renameTarget = null },
             containerColor = PilotColors.Surface,
-            title = { Text("Rename", color = PilotColors.Text) },
+            title = { Text("Rename", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = { PilotTextField(renameText, { renameText = it }, "Name") },
             confirmButton = {
                 TextButton(
@@ -356,7 +357,7 @@ fun FilesScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             containerColor = PilotColors.Surface,
-            title = { Text("Delete ${entry.name}?", color = PilotColors.Text) },
+            title = { Text("Delete ${entry.name}?", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 TextButton(onClick = {
                     val target = entry
@@ -376,7 +377,7 @@ fun FilesScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { newFolderOpen = false },
             containerColor = PilotColors.Surface,
-            title = { Text("New folder", color = PilotColors.Text) },
+            title = { Text("New folder", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = { PilotTextField(newFolderText, { newFolderText = it }, "Name") },
             confirmButton = {
                 TextButton(
@@ -441,18 +442,17 @@ fun ProcessesScreen(state: PilotState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionTitle("Processes")
                     Text(
                         "${state.processes.size}", color = PilotColors.Muted,
-                        fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                        fontFamily = PilotMono, fontSize = 15.sp,
+                        maxLines = 1, softWrap = false,
                     )
+                    if (!running) {
+                        StatusPill("Paused", PilotColors.Amber)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 PilotTextField(search, { search = it }, "Search")
-                if (!running) {
-                    Spacer(Modifier.height(10.dp))
-                    Text("Paused", color = PilotColors.Amber, fontSize = 14.sp)
-                }
             }
             filtered.take(100).forEach { process ->
                 Card {
@@ -462,23 +462,24 @@ fun ProcessesScreen(state: PilotState) {
                     ) {
                         Text(
                             "${process.pid}", color = PilotColors.Teal,
-                            fontFamily = FontFamily.Monospace, fontSize = 14.sp,
+                            fontFamily = PilotMono, fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             "CPU %.1f%% · MEM %.1f%%".format(process.cpuPercent, process.memPercent),
                             color = PilotColors.Muted, fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         process.command, color = PilotColors.Text, fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = PilotMono,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(10.dp))
-                    ActionButton("Kill", Icons.Filled.Delete, filled = false, danger = true, enabled = running) {
+                    ActionButton("Kill", Icons.Filled.Delete, filled = false, danger = true, enabled = running, modifier = Modifier.fillMaxWidth()) {
                         killTarget = process
                     }
                 }
@@ -490,11 +491,11 @@ fun ProcessesScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { killTarget = null },
             containerColor = PilotColors.Surface,
-            title = { Text("Kill ${process.pid}?", color = PilotColors.Text) },
+            title = { Text("Kill ${process.pid}?", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Text(
                     process.command, color = PilotColors.Muted, fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace, maxLines = 3,
+                    fontFamily = PilotMono, maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             },
@@ -577,15 +578,18 @@ fun LogsScreen(state: PilotState) {
     ScreenScaffold("Logs", state) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("Machine", !containerMode) { containerMode = false }
-                    Chip("Container", containerMode) { containerMode = true }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Chip("Machine", !containerMode, Modifier.weight(1f)) { containerMode = false }
+                    Chip("Container", containerMode, Modifier.weight(1f)) { containerMode = true }
                 }
                 if (containerMode) {
                     Spacer(Modifier.height(12.dp))
                     PilotTextField(containerName, { containerName = it }, "Container name")
                     Spacer(Modifier.height(10.dp))
-                    ActionButton("Load logs", Icons.Filled.Search, filled = true, enabled = running && containerName.isNotBlank()) {
+                    ActionButton("Load logs", Icons.Filled.Search, filled = true, enabled = running && containerName.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                         val api = state.api() ?: return@ActionButton
                         val id = machine?.id ?: return@ActionButton
                         scope.launch {
@@ -621,7 +625,7 @@ fun LogsScreen(state: PilotState) {
                             Text(
                                 shownLog.ifBlank { "—" },
                                 color = Color(0xFFC9E7DE),
-                                fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                                fontFamily = PilotMono, fontSize = 12.sp,
                             )
                         }
                     }
@@ -634,7 +638,8 @@ fun LogsScreen(state: PilotState) {
                     state.operationLines.reversed().forEach { line ->
                         Text(
                             line, color = PilotColors.Muted, fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PilotMono, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(vertical = 3.dp),
                         )
                     }
@@ -662,16 +667,19 @@ fun SnapshotsScreen(state: PilotState) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionTitle("Snapshots")
                     Text(
                         state.usage?.let { "${it.snapshots} / ${it.maxSnapshots}" }
                             ?: "${state.snapshots.size}",
                         color = PilotColors.Muted,
-                        fontFamily = FontFamily.Monospace, fontSize = 15.sp,
+                        fontFamily = PilotMono, fontSize = 15.sp,
+                        maxLines = 1, softWrap = false,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                ActionButton("Save snapshot", Icons.Filled.Download, filled = true) {
+                ActionButton(
+                    "Save snapshot", Icons.Filled.Download, filled = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     createOpen = true
                 }
             }
@@ -692,8 +700,11 @@ fun SnapshotsScreen(state: PilotState) {
                                 formatDateTime(snapshot.createdAtMs) +
                                     (snapshot.dataSizeBytes?.let { " · ${Logic.formatBytes(it)}" } ?: ""),
                                 color = PilotColors.Muted, fontSize = 13.sp,
+                                maxLines = 1, softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Spacer(Modifier.width(12.dp))
                         StatusPill(
                             snapshot.status,
                             when (snapshot.status) {
@@ -723,7 +734,7 @@ fun SnapshotsScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { createOpen = false },
             containerColor = PilotColors.Surface,
-            title = { Text("Save snapshot", color = PilotColors.Text) },
+            title = { Text("Save snapshot", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = { PilotTextField(nameText, { nameText = it }, "Name") },
             confirmButton = {
                 TextButton(
@@ -759,7 +770,7 @@ fun SnapshotsScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { restoreTarget = null },
             containerColor = PilotColors.Surface,
-            title = { Text("Restore ${snapshot.name}?", color = PilotColors.Text) },
+            title = { Text("Restore ${snapshot.name}?", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 TextButton(onClick = {
                     restoreTarget = null
@@ -790,7 +801,7 @@ fun SnapshotsScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             containerColor = PilotColors.Surface,
-            title = { Text("Delete ${snapshot.name}?", color = PilotColors.Text) },
+            title = { Text("Delete ${snapshot.name}?", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 TextButton(onClick = {
                     deleteTarget = null
@@ -827,8 +838,6 @@ fun ActivityScreen(state: PilotState) {
                 ValueRow("Status", if (store.protectionFailed) "Failed" else "OK")
             }
             Card {
-                SectionTitle("Activity")
-                Spacer(Modifier.height(8.dp))
                 val items = store.activity()
                 if (items.isEmpty()) {
                     Text("—", color = PilotColors.Muted, fontSize = 14.sp)
@@ -846,7 +855,7 @@ fun ActivityScreen(state: PilotState) {
                         Spacer(Modifier.width(12.dp))
                         Text(
                             formatDateTime(time), color = PilotColors.Muted, fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
                         )
                     }
                 }
@@ -916,12 +925,18 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 if (isFree) {
                     ValueRow("Idle", "30 min · Free")
+                } else if (machine == null) {
+                    ValueRow("Idle", "—")
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         listOf(5, 10, 15, 20, 30).forEach { minutes ->
                             Chip(
                                 "$minutes min",
-                                machine?.autoSuspendSeconds == minutes * 60,
+                                machine.autoSuspendSeconds == minutes * 60,
+                                Modifier.weight(1f),
                             ) {
                                 val api = state.api() ?: return@Chip
                                 val id = machine?.id ?: return@Chip
@@ -948,9 +963,12 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                     protectionOn = it
                     store.protectionOn = it
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     listOf(90, 100, 110).forEach { minutes ->
-                        Chip("$minutes min", threshold == minutes) {
+                        Chip("$minutes min", threshold == minutes, Modifier.weight(1f)) {
                             threshold = minutes
                             store.protectionThresholdMin = minutes
                         }
@@ -979,7 +997,7 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                     alertContainer = it; store.alertContainer = it
                 }
                 Spacer(Modifier.height(10.dp))
-                ActionButton("Test notification", null, filled = false) {
+                ActionButton("Test notification", null, filled = false, modifier = Modifier.fillMaxWidth()) {
                     Notify.post(context, 200, Notify.CH_ALERTS, "Pilot", "Test notification")
                 }
                 ValueRow(
@@ -1006,11 +1024,11 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     listOf("M" to 1, "T" to 2, "W" to 3, "T" to 4, "F" to 5, "S" to 6, "S" to 7)
                         .forEach { (label, day) ->
-                            Chip(label, day in days) {
+                            Chip(label, day in days, Modifier.weight(1f)) {
                                 days = if (day in days) days - day else days + day
                                 store.scheduleDays = days
                             }
@@ -1020,7 +1038,7 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                     pauseAtEnd = it
                     store.schedulePauseAtEnd = it
                 }
-                ActionButton("Apply", null, filled = true) {
+                ActionButton("Apply", null, filled = true, modifier = Modifier.fillMaxWidth()) {
                     val start = parseTimeMinutes(startText)
                     val end = parseTimeMinutes(endText)
                     if (start == null || end == null) {

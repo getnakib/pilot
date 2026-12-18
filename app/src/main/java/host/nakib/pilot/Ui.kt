@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Typography
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +54,42 @@ object PilotColors {
     val Track = Color(0xFF1E2E37)
 }
 
+/** Bundled fonts (Noto Sans / Noto Sans Mono, OFL) so the app never
+ *  inherits a decorative system/theme font. */
+val PilotSans = FontFamily(
+    Font(R.font.pilot_sans_regular, FontWeight.Normal),
+    Font(R.font.pilot_sans_medium, FontWeight.Medium),
+    Font(R.font.pilot_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.pilot_sans_bold, FontWeight.Bold),
+)
+
+val PilotMono = FontFamily(
+    Font(R.font.pilot_mono_regular, FontWeight.Normal),
+    Font(R.font.pilot_mono_medium, FontWeight.Medium),
+    Font(R.font.pilot_mono_medium, FontWeight.SemiBold),
+    Font(R.font.pilot_mono_medium, FontWeight.Bold),
+)
+
+private val PilotTypography = Typography().let { base ->
+    Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = PilotSans),
+        displayMedium = base.displayMedium.copy(fontFamily = PilotSans),
+        displaySmall = base.displaySmall.copy(fontFamily = PilotSans),
+        headlineLarge = base.headlineLarge.copy(fontFamily = PilotSans),
+        headlineMedium = base.headlineMedium.copy(fontFamily = PilotSans),
+        headlineSmall = base.headlineSmall.copy(fontFamily = PilotSans),
+        titleLarge = base.titleLarge.copy(fontFamily = PilotSans),
+        titleMedium = base.titleMedium.copy(fontFamily = PilotSans),
+        titleSmall = base.titleSmall.copy(fontFamily = PilotSans),
+        bodyLarge = base.bodyLarge.copy(fontFamily = PilotSans),
+        bodyMedium = base.bodyMedium.copy(fontFamily = PilotSans),
+        bodySmall = base.bodySmall.copy(fontFamily = PilotSans),
+        labelLarge = base.labelLarge.copy(fontFamily = PilotSans),
+        labelMedium = base.labelMedium.copy(fontFamily = PilotSans),
+        labelSmall = base.labelSmall.copy(fontFamily = PilotSans),
+    )
+}
+
 @Composable
 fun PilotTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -62,6 +100,7 @@ fun PilotTheme(content: @Composable () -> Unit) {
             onBackground = PilotColors.Text,
             onSurface = PilotColors.Text,
         ),
+        typography = PilotTypography,
         content = content,
     )
 }
@@ -79,7 +118,7 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, color = PilotColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Text(text, color = PilotColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -93,7 +132,7 @@ fun StatusPill(text: String, color: Color) {
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
@@ -116,11 +155,11 @@ fun GaugeTile(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
             .background(PilotColors.Surface)
-            .padding(vertical = 14.dp, horizontal = 8.dp),
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(92.dp)) {
-            Canvas(Modifier.size(92.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(80.dp)) {
+            Canvas(Modifier.size(80.dp)) {
                 val stroke = 9.dp.toPx()
                 drawArc(
                     color = PilotColors.Track,
@@ -145,15 +184,15 @@ fun GaugeTile(
             )
         }
         Spacer(Modifier.height(8.dp))
-        Text(label, color = PilotColors.Muted, fontSize = 13.sp, maxLines = 1)
+        Text(label, color = PilotColors.Muted, fontSize = 13.sp, maxLines = 1, softWrap = false)
     }
 }
 
 /** Big runtime ring for the hero. */
 @Composable
 fun RuntimeRing(remainingText: String, caption: String, fraction: Float?, color: Color) {
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(150.dp)) {
-        Canvas(Modifier.size(150.dp)) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(140.dp)) {
+        Canvas(Modifier.size(140.dp)) {
             val stroke = 11.dp.toPx()
             drawArc(
                 color = PilotColors.Track,
@@ -176,7 +215,7 @@ fun RuntimeRing(remainingText: String, caption: String, fraction: Float?, color:
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 remainingText, color = PilotColors.Text, fontSize = 26.sp,
-                fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, maxLines = 1,
+                fontWeight = FontWeight.Bold, fontFamily = PilotMono, maxLines = 1,
             )
             Text(caption, color = PilotColors.Muted, fontSize = 12.sp, maxLines = 1)
         }
@@ -194,10 +233,12 @@ fun UsageBar(label: String, value: String, fraction: Float?) {
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = PilotColors.Muted, fontSize = 14.sp)
+            Text(label, color = PilotColors.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(12.dp))
             Text(
                 value, color = PilotColors.Text, fontSize = 14.sp,
-                fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium, fontFamily = PilotMono,
+                maxLines = 1, softWrap = false,
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -221,10 +262,10 @@ fun ValueRow(label: String, value: String) {
         Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = PilotColors.Muted, fontSize = 14.sp)
+        Text(label, color = PilotColors.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
             value, color = PilotColors.Text, fontSize = 14.sp,
-            fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium, fontFamily = PilotMono,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -237,7 +278,7 @@ fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = PilotColors.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(label, color = PilotColors.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Switch(
             checked = checked, onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
@@ -287,23 +328,30 @@ fun ActionButton(
             Icon(icon, contentDescription = text, tint = fg, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+fun Chip(
+    text: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) PilotColors.TealDim else PilotColors.SurfaceAlt)
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text,
             color = if (selected) PilotColors.Teal else PilotColors.Muted,
             fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
     }
 }

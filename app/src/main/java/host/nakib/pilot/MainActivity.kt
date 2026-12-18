@@ -16,13 +16,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Article
@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -92,6 +93,7 @@ class PilotState(val store: Store) {
     var refreshing by mutableStateOf(false)
     var lastUpdatedMs by mutableLongStateOf(0L)
     var hasKey by mutableStateOf(false)
+    var openSettings: () -> Unit = {}
 
     fun api(): Api? {
         val key = store.apiKey
@@ -189,6 +191,7 @@ fun PilotRoot() {
         }
     }
     var screen by remember { mutableStateOf(if (state.hasKey) Screen.Overview else Screen.Settings) }
+    state.openSettings = { screen = Screen.Settings }
     var moreOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -256,40 +259,47 @@ fun PilotRoot() {
             }
         }
 
-        // Floating pill bottom menu (Google Photos style).
+        // Floating pill bottom menu (Google Photos style): compact fixed
+        // height, five equal-weight items, single-line labels. Equal
+        // weights stop the last item being squeezed into vertical text.
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .height(68.dp)
                 .shadow(18.dp, RoundedCornerShape(50))
                 .clip(RoundedCornerShape(50))
                 .background(PilotColors.SurfaceAlt)
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             mainScreens.forEach { item ->
-                PillItem(item, screen == item) { screen = item }
+                PillItem(item, screen == item, Modifier.weight(1f)) { screen = item }
             }
             val moreSelected = screen in moreScreens
             Column(
                 modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
                     .clip(RoundedCornerShape(50))
                     .background(if (moreSelected) PilotColors.TealDim else PilotColors.SurfaceAlt)
                     .clickable { moreOpen = true }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Icon(
                     Icons.Filled.MoreHoriz, contentDescription = "More",
                     tint = if (moreSelected) PilotColors.Teal else PilotColors.Muted,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(21.dp),
                 )
                 Text(
                     "More",
                     color = if (moreSelected) PilotColors.Teal else PilotColors.Muted,
-                    fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                    fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -304,12 +314,12 @@ fun PilotRoot() {
                 moreScreens.chunked(3).forEach { rowItems ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         rowItems.forEach { item ->
                             Column(
                                 modifier = Modifier
-                                    .width(96.dp)
+                                    .weight(1f)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(
                                         if (screen == item) PilotColors.TealDim
@@ -332,6 +342,8 @@ fun PilotRoot() {
                                     item.title,
                                     color = if (screen == item) PilotColors.Teal else PilotColors.Text,
                                     fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                                    maxLines = 1, softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -344,24 +356,32 @@ fun PilotRoot() {
 }
 
 @Composable
-private fun PillItem(item: Screen, selected: Boolean, onClick: () -> Unit) {
+private fun PillItem(
+    item: Screen,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Column(
-        modifier = Modifier
+        modifier = modifier
+            .fillMaxHeight()
             .clip(RoundedCornerShape(50))
             .background(if (selected) PilotColors.TealDim else PilotColors.SurfaceAlt)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(
             item.icon, contentDescription = item.title,
             tint = if (selected) PilotColors.Teal else PilotColors.Muted,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(21.dp),
         )
         Text(
             item.title,
             color = if (selected) PilotColors.Teal else PilotColors.Muted,
-            fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            fontSize = 10.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
     }
 }
