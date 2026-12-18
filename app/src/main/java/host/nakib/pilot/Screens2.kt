@@ -573,7 +573,8 @@ fun LogsScreen(state: PilotState) {
                     }
                 }
             } else if (!containerMode) {
-                state.refresh(Screen.Logs)
+                // Poll already fetches logs every 3s; coalesce, no extra call.
+                state.poll(Screen.Logs)
             }
             delay(3_000)
         }
