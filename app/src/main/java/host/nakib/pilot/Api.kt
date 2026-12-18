@@ -30,6 +30,7 @@ data class Machine(
     val memMiB: Int,
     val diskGiB: Int,
     val updatedAtMs: Long?,
+    val autoSuspendedAtMs: Long? = null,
 )
 
 data class Usage(
@@ -212,6 +213,7 @@ class Api(private val apiKey: String) {
             memMiB = spec.optInt("memMiB", o.optInt("memMiB", 0)),
             diskGiB = spec.optInt("persistentDiskGiB", 0),
             updatedAtMs = parseTimeMs(o.optStringOrNull("updatedAt")),
+            autoSuspendedAtMs = parseTimeMs(o.optStringOrNull("autoSuspendedAt")),
         )
     }
 

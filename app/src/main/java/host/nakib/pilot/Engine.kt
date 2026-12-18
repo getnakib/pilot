@@ -157,6 +157,10 @@ object Engine {
         )
         when (action) {
             Logic.ScheduleAction.WAKE -> {
+                // Only wake a machine that paused itself (idle/max-run).
+                // A user-paused machine has no autoSuspendedAt and stays asleep:
+                // manual pause always wins, even when paused outside Pilot.
+                if (machine.autoSuspendedAtMs == null) return
                 try {
                     api.lifecycle(machine.id, "resume")
                     store.addActivity("Schedule · Wake")
