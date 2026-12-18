@@ -43,9 +43,11 @@ object Logic {
         val ageMin = (nowMs - started) / 60_000.0
         if (ageMin < thresholdMin) return false
         val cap = maxRunMinutes ?: return false
-        // Only cycle when the cap would actually be hit within 15 minutes.
+        // Cycle at the threshold when the cap has not been extended safely
+        // beyond it (free cap 120 vs threshold 90-110), or whenever the cap
+        // is within 15 minutes even if it was extended (e.g. 480).
         val remainingMin = cap - ageMin
-        return remainingMin <= 15.0
+        return cap - thresholdMin <= 30 || remainingMin <= 15.0
     }
 
     /** Keep-awake window check in Asia/Dhaka, supporting windows past midnight. */
