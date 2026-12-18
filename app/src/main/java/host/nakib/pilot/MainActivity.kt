@@ -42,6 +42,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -64,6 +65,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 enum class Screen(val title: String, val icon: ImageVector) {
     Overview("Overview", Icons.Filled.Speed),
@@ -78,7 +82,7 @@ enum class Screen(val title: String, val icon: ImageVector) {
     Settings("Settings", Icons.Filled.Settings),
 }
 
-class PilotState(val store: Store) {
+class PilotState(val store: Store, private val appContext: android.content.Context) {
     var machine by mutableStateOf<Machine?>(null)
     var usage by mutableStateOf<Usage?>(null)
     var metrics by mutableStateOf<Metrics?>(null)
@@ -90,78 +94,197 @@ class PilotState(val store: Store) {
     var consoleLog by mutableStateOf("")
     var operationLines by mutableStateOf<List<String>>(emptyList())
     var error by mutableStateOf<String?>(null)
-    var refreshing by mutableStateOf(false)
     var lastUpdatedMs by mutableLongStateOf(0L)
     var hasKey by mutableStateOf(false)
     var openSettings: () -> Unit = {}
+
+    // Rate-limit friendly polling: per-resource timestamps, in-flight
+    // coalescing, exponential backoff on 429/5xx. No visible loading.
+    private val refreshMutex = Mutex()
+    private var pendingForce: Screen? = null
+    private var lastMachineMs = 0L
+    private var lastUsageMs = 0L
+    private var lastMetricsMs = 0L
+    private val lastListMs = mutableMapOf<Screen, Long>()
+    private var consecutiveFailures = 0
+    private var backoffUntilMs = 0L
 
     fun api(): Api? {
         val key = store.apiKey
         return if (key.isBlank()) null else Api(key)
     }
 
-    suspend fun refresh(screen: Screen) {
+    /** User action / pull-to-refresh: fetch everything the screen shows. */
+    suspend fun refresh(screen: Screen) = refreshInternal(screen, force = true, entry = false)
+
+    /** Screen entry: lists fetch now, machine/usage/metrics if stale. */
+    suspend fun onEntry(screen: Screen) = refreshInternal(screen, force = false, entry = true)
+
+    /** Poll tick (1s): fetches only what is due for the visible screen. */
+    suspend fun poll(screen: Screen) = refreshInternal(screen, force = false, entry = false)
+
+    private suspend fun refreshInternal(screen: Screen, force: Boolean, entry: Boolean) {
+        if (!refreshMutex.tryLock()) {
+            // Coalesce: remember a forced refresh, drop duplicate polls.
+            if (force) pendingForce = screen
+            return
+        }
+        try {
+            var nextForce: Screen? = if (force) screen else null
+            var first = true
+            while (true) {
+                val target = nextForce ?: screen
+                doRefresh(target, force = nextForce != null, entry = entry && first)
+                first = false
+                nextForce = pendingForce
+                pendingForce = null
+                if (nextForce == null) break
+            }
+        } finally {
+            refreshMutex.unlock()
+        }
+    }
+
+    private fun listIntervalMs(screen: Screen): Long = when (screen) {
+        Screen.Containers, Screen.Processes -> Logic.POLL_LIST_FAST_MS
+        else -> Logic.POLL_LIST_SLOW_MS
+    }
+
+    private suspend fun doRefresh(screen: Screen, force: Boolean, entry: Boolean) {
         val api = api() ?: run {
             hasKey = false
             return
         }
         hasKey = true
-        refreshing = true
+        val now = System.currentTimeMillis()
+        if (now < backoffUntilMs) return
+        if (screen == Screen.Activity && !force) return
+
+        val machineState = machine?.let {
+            Logic.parseState(it.state, it.cooldownUntilMs, now)
+        }
+        val machineInterval = when {
+            machineState == Logic.MachineState.TRANSITION -> Logic.POLL_TRANSITION_MS
+            screen == Screen.Settings -> Logic.POLL_USAGE_MS
+            else -> Logic.POLL_MACHINE_MS
+        }
+        val machineDue = force || machine == null || now - lastMachineMs >= machineInterval
+        val usageDue = (screen == Screen.Overview || screen == Screen.Settings) &&
+            (force || usage == null || now - lastUsageMs >= Logic.POLL_USAGE_MS)
+        val metricsDue = screen == Screen.Overview &&
+            (force || metrics == null || now - lastMetricsMs >= Logic.POLL_METRICS_MS)
+        val listDue = screen in listOf(
+            Screen.Containers, Screen.Ports, Screen.Processes,
+            Screen.Logs, Screen.Snapshots,
+        ) && (force || entry || now - (lastListMs[screen] ?: 0L) >= listIntervalMs(screen))
+        if (!machineDue && !usageDue && !metricsDue && !listDue) return
+
+        var failure: ApiException? = null
+        fun noteFailure(e: Exception) {
+            val apiError = e as? ApiException
+            if (apiError != null && (apiError.status == 429 || apiError.status >= 500)) {
+                failure = apiError
+            }
+        }
         try {
             withContext(Dispatchers.IO) {
-                val machineNow = Engine.resolveMachine(api, store)
-                val usageNow = try { api.usage() } catch (e: Exception) { usage }
-                withContext(Dispatchers.Main) {
-                    if (machineNow != null) machine = machineNow
-                    if (usageNow != null) usage = usageNow
-                    error = null
-                    lastUpdatedMs = System.currentTimeMillis()
+                var machineNow = machine
+                if (machineDue || ((metricsDue || listDue) && machineNow == null)) {
+                    try {
+                        machineNow = Engine.resolveMachine(api, store)
+                        lastMachineMs = System.currentTimeMillis()
+                        if (machineNow != null) {
+                            val fetched = machineNow
+                            withContext(Dispatchers.Main) {
+                                machine = fetched
+                                error = null
+                                lastUpdatedMs = System.currentTimeMillis()
+                            }
+                            Engine.observeMachine(appContext, store, fetched)
+                        }
+                    } catch (e: Exception) {
+                        noteFailure(e)
+                        withContext(Dispatchers.Main) { error = e.message }
+                    }
                 }
-                if (machineNow != null && usageNow != null) {
+                var usageNow = usage
+                if (usageDue) {
+                    try {
+                        usageNow = api.usage()
+                        lastUsageMs = System.currentTimeMillis()
+                        val fetchedUsage = usageNow
+                        withContext(Dispatchers.Main) { usage = fetchedUsage }
+                    } catch (e: Exception) {
+                        noteFailure(e)
+                    }
+                }
+                if (machineNow != null && usageNow != null && (machineDue || usageDue)) {
                     store.cacheJson = Engine.cacheSnapshot(machineNow, usageNow)
                 }
                 if (machineNow != null) {
                     val state = Logic.parseState(
-                        machineNow.state, machineNow.cooldownUntilMs, System.currentTimeMillis()
+                        machineNow.state, machineNow.cooldownUntilMs,
+                        System.currentTimeMillis(),
                     )
-                    when (screen) {
-                        Screen.Overview -> {
+                    if (metricsDue) {
+                        try {
                             val since = System.currentTimeMillis() -
                                 metricsRangeHours * 3600_000L
-                            val m = try { api.metrics(machineNow.id, since) } catch (e: Exception) { null }
-                            if (m != null) withContext(Dispatchers.Main) { metrics = m }
+                            val m = api.metrics(machineNow.id, since)
+                            lastMetricsMs = System.currentTimeMillis()
+                            withContext(Dispatchers.Main) { metrics = m }
+                        } catch (e: Exception) {
+                            noteFailure(e)
                         }
-                        Screen.Containers -> if (state == Logic.MachineState.RUNNING) {
-                            val list = try { api.containers(machineNow.id) } catch (e: Exception) { null }
-                            if (list != null) withContext(Dispatchers.Main) { containers = list }
-                        }
-                        Screen.Ports -> {
-                            val list = try { api.ports(machineNow.id) } catch (e: Exception) { null }
-                            if (list != null) withContext(Dispatchers.Main) { ports = list }
-                        }
-                        Screen.Processes -> if (state == Logic.MachineState.RUNNING) {
-                            val list = try { api.processes(machineNow.id) } catch (e: Exception) { null }
-                            if (list != null) withContext(Dispatchers.Main) { processes = list }
-                        }
-                        Screen.Logs -> {
-                            val logs = try { api.logs(machineNow.id) } catch (e: Exception) { null }
-                            if (logs != null) withContext(Dispatchers.Main) {
-                                consoleLog = logs.first
-                                operationLines = logs.second
+                    }
+                    if (listDue) {
+                        try {
+                            when (screen) {
+                                Screen.Containers ->
+                                    if (state == Logic.MachineState.RUNNING) {
+                                        val list = api.containers(machineNow.id)
+                                        withContext(Dispatchers.Main) { containers = list }
+                                    }
+                                Screen.Ports -> {
+                                    val list = api.ports(machineNow.id)
+                                    withContext(Dispatchers.Main) { ports = list }
+                                }
+                                Screen.Processes ->
+                                    if (state == Logic.MachineState.RUNNING) {
+                                        val list = api.processes(machineNow.id)
+                                        withContext(Dispatchers.Main) { processes = list }
+                                    }
+                                Screen.Logs -> {
+                                    val logs = api.logs(machineNow.id)
+                                    withContext(Dispatchers.Main) {
+                                        consoleLog = logs.first
+                                        operationLines = logs.second
+                                    }
+                                }
+                                Screen.Snapshots -> {
+                                    val list = api.snapshots()
+                                    withContext(Dispatchers.Main) { snapshots = list }
+                                }
+                                else -> Unit
                             }
+                            lastListMs[screen] = System.currentTimeMillis()
+                        } catch (e: Exception) {
+                            noteFailure(e)
                         }
-                        Screen.Snapshots -> {
-                            val list = try { api.snapshots() } catch (e: Exception) { null }
-                            if (list != null) withContext(Dispatchers.Main) { snapshots = list }
-                        }
-                        else -> Unit
                     }
                 }
             }
         } catch (e: Exception) {
+            noteFailure(e)
             error = e.message
-        } finally {
-            refreshing = false
+        }
+        val failed = failure
+        if (failed != null) {
+            consecutiveFailures += 1
+            backoffUntilMs = System.currentTimeMillis() +
+                Logic.backoffMs(consecutiveFailures, failed.retryAfterSeconds)
+        } else {
+            consecutiveFailures = 0
         }
     }
 }
@@ -183,7 +306,7 @@ fun PilotRoot() {
     val context = LocalContext.current
     val store = remember { Store(context) }
     val state = remember {
-        PilotState(store).also { s ->
+        PilotState(store, context.applicationContext).also { s ->
             val (m, u) = Engine.parseCache(store.cacheJson)
             s.machine = m
             s.usage = u
@@ -208,16 +331,27 @@ fun PilotRoot() {
         if (store.guardOn) GuardService.start(context)
     }
 
-    // Realtime polling: 5s, 2s during transitions. UI paints instantly from
-    // cache; only data refreshes. No loading wheel anywhere.
-    LaunchedEffect(screen, state.hasKey) {
-        if (!state.hasKey) return@LaunchedEffect
+    // Polling stops when backgrounded/screen off (Background guard is the
+    // only background checker). Tick is 1s but fetches only what is due:
+    // machine 10s (2s in transitions), metrics 30s, usage 60s, lists
+    // 30-60s + on entry. No visible loading anywhere.
+    var resumed by remember { mutableStateOf(true) }
+    DisposableEffect(context) {
+        val activity = context as? ComponentActivity
+        val observer = LifecycleEventObserver { _, event ->
+            resumed = event == Lifecycle.Event.ON_RESUME ||
+                (resumed && event != Lifecycle.Event.ON_PAUSE &&
+                    event != Lifecycle.Event.ON_STOP)
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+    LaunchedEffect(screen, state.hasKey, resumed) {
+        if (!state.hasKey || !resumed) return@LaunchedEffect
+        state.onEntry(screen)
         while (true) {
-            state.refresh(screen)
-            val machineState = state.machine?.let {
-                Logic.parseState(it.state, it.cooldownUntilMs, System.currentTimeMillis())
-            }
-            delay(if (machineState == Logic.MachineState.TRANSITION) 2_000 else 5_000)
+            delay(1_000)
+            state.poll(screen)
         }
     }
 
@@ -231,9 +365,10 @@ fun PilotRoot() {
         Modifier.fillMaxSize().background(PilotColors.Bg)
     ) {
         PullToRefreshBox(
-            isRefreshing = state.refreshing,
+            isRefreshing = false,
             onRefresh = { scope.launch { state.refresh(screen) } },
             modifier = Modifier.fillMaxSize(),
+            indicator = {},
         ) {
             Column(
                 Modifier.fillMaxSize().statusBarsPadding()

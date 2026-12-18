@@ -89,13 +89,6 @@ fun ScreenScaffold(title: String, state: PilotState, content: @Composable () -> 
                     fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                if (state.refreshing && state.hasKey) {
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Updating", color = PilotColors.Muted, fontSize = 13.sp,
-                        maxLines = 1, softWrap = false,
-                    )
-                }
             }
             state.error?.let { err ->
                 Spacer(Modifier.height(8.dp))

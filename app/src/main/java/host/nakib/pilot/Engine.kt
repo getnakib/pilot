@@ -21,21 +21,57 @@ object Engine {
         val state = Logic.parseState(machine.state, machine.cooldownUntilMs, now)
 
         notifyStateTransitions(context, store, machine, state)
-        checkThresholds(context, store, api, machine, state)
-        if (state == Logic.MachineState.RUNNING && store.alertsOn && store.alertContainer) {
+        // One usage fetch per check, shared by thresholds + schedule.
+        val usage = if ((store.alertsOn || store.anyChannelOn) && store.alertEgress || store.scheduleOn) {
+            try { api.usage() } catch (e: Exception) { null }
+        } else null
+        checkThresholds(context, store, api, machine, state, usage)
+        if (state == Logic.MachineState.RUNNING &&
+            (store.alertsOn || store.anyChannelOn) && store.alertContainer
+        ) {
             checkContainers(context, store, api, machine)
         }
-        runSchedule(context, store, api, machine, state)
+        runSchedule(context, store, api, machine, state, usage)
         runProtection(context, store, api, machine, state)
         store.lastKnownState = state.name
     }
 
+    /** Foreground state observation: incident dispatch without extra fetches. */
+    fun observeMachine(context: Context, store: Store, machine: Machine) {
+        val state = Logic.parseState(machine.state, machine.cooldownUntilMs, System.currentTimeMillis())
+        notifyStateTransitions(context, store, machine, state)
+        store.lastKnownState = state.name
+    }
+
+    /**
+     * One incident: Activity entry + local notification (if enabled) +
+     * Telegram/webhook channels (if enabled). Dedupe happens at call sites
+     * (state transitions, threshold gate), so channels never double-send.
+     */
+    private fun incident(
+        context: Context, store: Store, event: String, machineName: String,
+        message: String, activity: String, eventEnabled: Boolean,
+        notifId: Int, channel: String,
+    ) {
+        store.addActivity(activity)
+        if (!eventEnabled) return
+        if (store.alertsOn) Notify.post(context, notifId, channel, "Pilot", message)
+        if (store.anyChannelOn) Channels.dispatchAsync(context, event, machineName, message)
+    }
+
     fun resolveMachine(api: Api, store: Store): Machine? {
-        val machines = try {
-            api.listMachines()
-        } catch (e: Exception) {
-            return null
+        // Known machine: single GET. Unknown/404: list once and remember.
+        val knownId = store.machineId
+        if (knownId.isNotBlank()) {
+            try {
+                val machine = api.getMachine(knownId)
+                store.machineName = machine.name
+                return machine
+            } catch (e: ApiException) {
+                if (e.status != 404) throw e
+            }
         }
+        val machines = api.listMachines()
         if (machines.isEmpty()) return null
         val chosen = machines.firstOrNull { it.id == store.machineId } ?: machines.first()
         store.machineId = chosen.id
@@ -48,47 +84,48 @@ object Engine {
     ) {
         val previous = store.lastKnownState
         if (previous.isBlank() || previous == state.name) return
-        if (!store.alertsOn) {
-            store.addActivity("${machine.name} · ${stateLabel(state)}")
-            return
-        }
         when (state) {
-            Logic.MachineState.PAUSED -> if (store.alertPaused) {
-                Notify.post(context, 101, Notify.CH_STATE, "Pilot", "${machine.name} slept")
-                store.addActivity("${machine.name} · Paused")
-            }
-            Logic.MachineState.RUNNING -> if (store.alertAwake) {
-                Notify.post(context, 102, Notify.CH_STATE, "Pilot", "${machine.name} awake")
-                store.addActivity("${machine.name} · Running")
-            }
-            Logic.MachineState.COOLDOWN -> if (store.alertCooldown) {
+            Logic.MachineState.PAUSED -> incident(
+                context, store, "slept", machine.name, "${machine.name} slept",
+                "${machine.name} · Paused", store.alertPaused, 101, Notify.CH_STATE,
+            )
+            Logic.MachineState.RUNNING -> incident(
+                context, store, "awake", machine.name, "${machine.name} awake",
+                "${machine.name} · Running", store.alertAwake, 102, Notify.CH_STATE,
+            )
+            Logic.MachineState.COOLDOWN -> {
                 val until = machine.cooldownUntilMs
                 val mins = if (until != null) ((until - System.currentTimeMillis()) / 60_000).coerceAtLeast(0) else 0
-                Notify.post(context, 103, Notify.CH_ALERTS, "Pilot", "${machine.name} cooldown · ${mins} min")
-                store.addActivity("${machine.name} · Cooldown ${mins} min")
+                incident(
+                    context, store, "cooldown", machine.name,
+                    "${machine.name} cooldown · ${mins} min",
+                    "${machine.name} · Cooldown ${mins} min",
+                    store.alertCooldown, 103, Notify.CH_ALERTS,
+                )
             }
-            Logic.MachineState.STOPPED -> {
-                Notify.post(context, 104, Notify.CH_STATE, "Pilot", "${machine.name} stopped")
-                store.addActivity("${machine.name} · Stopped")
-            }
+            Logic.MachineState.STOPPED -> incident(
+                context, store, "stopped", machine.name, "${machine.name} stopped",
+                "${machine.name} · Stopped", true, 104, Notify.CH_STATE,
+            )
             else -> Unit
         }
     }
 
     private fun checkThresholds(
-        context: Context, store: Store, api: Api, machine: Machine, state: Logic.MachineState,
+        context: Context, store: Store, api: Api, machine: Machine,
+        state: Logic.MachineState, usage: Usage?,
     ) {
-        if (!store.alertsOn) return
+        if (!store.alertsOn && !store.anyChannelOn) return
         val gate = Logic.AlertGate(store.alertFiredKeys.toMutableSet())
         try {
-            if (store.alertEgress) {
-                val usage = api.usage()
+            if (store.alertEgress && usage != null) {
                 if (gate.threshold("egress", usage.egressGiB, 80.0, 70.0)) {
-                    Notify.post(
-                        context, 105, Notify.CH_ALERTS, "Pilot",
-                        "Egress ${"%.1f".format(usage.egressGiB)} GiB of 100 GiB"
+                    incident(
+                        context, store, "egress", machine.name,
+                        "Egress ${"%.1f".format(usage.egressGiB)} GiB of 100 GiB",
+                        "Egress ${"%.1f".format(usage.egressGiB)} GiB",
+                        true, 105, Notify.CH_ALERTS,
                     )
-                    store.addActivity("Egress ${"%.1f".format(usage.egressGiB)} GiB")
                 }
             }
             if (store.alertDisk && state == Logic.MachineState.RUNNING) {
@@ -98,11 +135,11 @@ object Engine {
                 if (used != null && size != null && size > 0) {
                     val pct = used * 100.0 / size
                     if (gate.threshold("disk", pct, 80.0, 75.0)) {
-                        Notify.post(
-                            context, 106, Notify.CH_ALERTS, "Pilot",
-                            "Disk ${pct.toInt()}% · ${Logic.formatBytes(used)} of ${Logic.formatBytes(size)}"
+                        incident(
+                            context, store, "disk", machine.name,
+                            "Disk ${pct.toInt()}% · ${Logic.formatBytes(used)} of ${Logic.formatBytes(size)}",
+                            "Disk ${pct.toInt()}%", true, 106, Notify.CH_ALERTS,
                         )
-                        store.addActivity("Disk ${pct.toInt()}%")
                     }
                 }
             }
@@ -122,8 +159,11 @@ object Engine {
             for ((name, state) in current) {
                 val was = previous[name]
                 if (was == "running" && state != "running") {
-                    Notify.post(context, 107, Notify.CH_ALERTS, "Pilot", "Container $name $state")
-                    store.addActivity("Container $name · $state")
+                    incident(
+                        context, store, "container_exited", machine.name,
+                        "Container $name $state", "Container $name · $state",
+                        true, 107, Notify.CH_ALERTS,
+                    )
                 }
             }
             store.lastContainerStates =
@@ -134,18 +174,15 @@ object Engine {
     }
 
     private suspend fun runSchedule(
-        context: Context, store: Store, api: Api, machine: Machine, state: Logic.MachineState,
+        context: Context, store: Store, api: Api, machine: Machine,
+        state: Logic.MachineState, usage: Usage?,
     ) {
         if (!store.scheduleOn) return
         val now = System.currentTimeMillis()
         val inWindow = Logic.inAwakeWindow(
             now, store.scheduleStartMin, store.scheduleEndMin, store.scheduleDays
         )
-        val starts = try {
-            api.usage().let { it.startsUsed to it.startsMax }
-        } catch (e: Exception) {
-            0 to 100
-        }
+        val starts = usage?.let { it.startsUsed to it.startsMax } ?: (0 to 100)
         val action = Logic.scheduleAction(
             scheduleOn = true,
             pauseAtEnd = store.schedulePauseAtEnd,
@@ -163,10 +200,11 @@ object Engine {
                 if (machine.autoSuspendedAtMs == null) return
                 try {
                     api.lifecycle(machine.id, "resume")
-                    store.addActivity("Schedule · Wake")
-                    if (store.alertsOn && store.alertAwake) {
-                        Notify.post(context, 108, Notify.CH_STATE, "Pilot", "${machine.name} awake · schedule")
-                    }
+                    incident(
+                        context, store, "schedule_wake", machine.name,
+                        "${machine.name} awake · schedule", "Schedule · Wake",
+                        store.alertAwake, 108, Notify.CH_STATE,
+                    )
                 } catch (e: Exception) {
                     store.addActivity("Schedule wake failed · ${e.message}")
                 }
@@ -186,10 +224,14 @@ object Engine {
                     // Hold an activity lease so idle auto-pause does not sleep
                     // the machine inside the awake window. Lease does not
                     // extend the runtime cap; protection handles that.
-                    try {
-                        api.renewActivityLease(machine.id)
-                    } catch (e: Exception) {
-                        // Best effort.
+                    // Lease TTL is 1h; renew at most every 30 min.
+                    if (now - store.leaseRenewedMs >= 30 * 60_000L) {
+                        try {
+                            api.renewActivityLease(machine.id)
+                            store.leaseRenewedMs = now
+                        } catch (e: Exception) {
+                            // Best effort.
+                        }
                     }
                 }
             }
@@ -235,19 +277,17 @@ object Engine {
             store.protectionCycles += 1
             store.protectionLastCycleMs = System.currentTimeMillis()
             store.protectionFailed = false
-            store.addActivity("Protection cycle · ${downtimeSec}s")
-            if (store.alertsOn) {
-                Notify.post(
-                    context, 109, Notify.CH_STATE, "Pilot",
-                    "Protection cycle done · ${downtimeSec}s"
-                )
-            }
+            incident(
+                context, store, "protection_cycle", machine.name,
+                "Protection cycle done · ${downtimeSec}s",
+                "Protection cycle · ${downtimeSec}s", true, 109, Notify.CH_STATE,
+            )
         } catch (e: Exception) {
             store.protectionFailed = true
-            store.addActivity("Protection failed · ${e.message}")
-            Notify.post(
-                context, 110, Notify.CH_ALERTS, "Pilot",
-                "Protection cycle failed · ${e.message}"
+            incident(
+                context, store, "protection_failed", machine.name,
+                "Protection cycle failed · ${e.message}",
+                "Protection failed · ${e.message}", true, 110, Notify.CH_ALERTS,
             )
         } finally {
             store.cycleInProgressUntilMs = 0L

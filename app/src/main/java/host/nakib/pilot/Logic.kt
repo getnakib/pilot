@@ -3,6 +3,7 @@ package host.nakib.pilot
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.net.URI
 
 /** Pure decision logic shared by UI, worker and foreground guard. Unit-tested. */
 object Logic {
@@ -129,4 +130,56 @@ object Logic {
         while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
         return "%.1f %s".format(v, units[i])
     }
+
+    // ---- Polling policy (rate-limit friendly) ----
+    const val POLL_MACHINE_MS = 10_000L
+    const val POLL_TRANSITION_MS = 2_000L
+    const val POLL_METRICS_MS = 30_000L
+    const val POLL_USAGE_MS = 60_000L
+    const val POLL_LIST_FAST_MS = 30_000L
+    const val POLL_LIST_SLOW_MS = 60_000L
+
+    /** Exponential backoff for 429/5xx: Retry-After wins, capped 5 min. */
+    fun backoffMs(consecutiveFailures: Int, retryAfterSeconds: Long?): Long {
+        if (retryAfterSeconds != null && retryAfterSeconds > 0) {
+            return (retryAfterSeconds * 1000).coerceIn(1_000L, 300_000L)
+        }
+        val exp = (consecutiveFailures - 1).coerceIn(0, 5)
+        return (10_000L shl exp).coerceAtMost(300_000L)
+    }
+
+    fun isValidHttpsUrl(value: String): Boolean {
+        val v = value.trim()
+        if (v.isEmpty() || v.any { it.isWhitespace() }) return false
+        return try {
+            val uri = URI(v)
+            uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+        } catch (e: Exception) { false }
+    }
+
+    fun isValidTelegramToken(value: String): Boolean =
+        Regex("^\\d{5,}:[A-Za-z0-9_-]{20,}$").matches(value.trim())
+
+    fun isValidTelegramChatId(value: String): Boolean {
+        val v = value.trim()
+        return Regex("^-?\\d+$").matches(v) || Regex("^@[A-Za-z0-9_]{5,}$").matches(v)
+    }
+
+    private fun jsonEscape(value: String): String = buildString {
+        for (c in value) when (c) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            else -> if (c.code < 0x20) append("\\u%04x".format(c.code)) else append(c)
+        }
+    }
+
+    fun webhookJson(event: String, machine: String, message: String, timestampMs: Long): String =
+        "{\"event\":\"" + jsonEscape(event) + "\",\"machine\":\"" + jsonEscape(machine) +
+            "\",\"message\":\"" + jsonEscape(message) + "\",\"timestamp\":" + timestampMs + "}"
+
+    fun telegramText(machine: String, message: String): String =
+        if (machine.isBlank()) message else "$machine · $message"
 }

@@ -566,7 +566,7 @@ fun LogsScreen(state: PilotState) {
             } else if (!containerMode) {
                 state.refresh(Screen.Logs)
             }
-            delay(5_000)
+            delay(10_000)
         }
     }
 
@@ -885,6 +885,13 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
     var endText by remember { mutableStateOf(minutesToTime(store.scheduleEndMin)) }
     var days by remember { mutableStateOf(store.scheduleDays) }
     var guardOn by remember { mutableStateOf(store.guardOn) }
+    var telegramOn by remember { mutableStateOf(store.telegramOn) }
+    var webhookOn by remember { mutableStateOf(store.webhookOn) }
+    var telegramTokenText by remember { mutableStateOf("") }
+    var telegramChatText by remember { mutableStateOf("") }
+    var webhookText by remember { mutableStateOf("") }
+    var channelError by remember { mutableStateOf<String?>(null) }
+    var channelsSavedTick by remember { mutableStateOf(0) }
     val machine = state.machine
     val isFree = machine?.free ?: (state.usage?.tier == "free")
 
@@ -1004,6 +1011,133 @@ fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
                     "Permission",
                     if (Notify.canNotify(context)) "Allowed" else "Blocked",
                 )
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Telegram")
+                Spacer(Modifier.height(8.dp))
+                ToggleRow("Telegram", telegramOn) {
+                    telegramOn = it
+                    store.telegramOn = it
+                }
+                PilotTextField(telegramTokenText, { telegramTokenText = it }, "Bot token", password = true)
+                Spacer(Modifier.height(10.dp))
+                PilotTextField(telegramChatText, { telegramChatText = it }, "Chat ID", password = true)
+                ValueRow(
+                    "Telegram key",
+                    if (channelsSavedTick >= 0 && store.telegramToken.isNotBlank() &&
+                        store.telegramChatId.isNotBlank()
+                    ) "Saved" else "Not set",
+                )
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Webhook")
+                Spacer(Modifier.height(8.dp))
+                ToggleRow("Webhook", webhookOn) {
+                    webhookOn = it
+                    store.webhookOn = it
+                }
+                PilotTextField(webhookText, { webhookText = it }, "Webhook URL", password = true)
+                ValueRow(
+                    "Webhook URL",
+                    if (channelsSavedTick >= 0 && store.webhookUrl.isNotBlank()) "Saved" else "Not set",
+                )
+                channelError?.let { err ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(err, color = PilotColors.Red, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                ActionButton("Save channels", null, filled = true, modifier = Modifier.fillMaxWidth()) {
+                    val err = saveChannels(
+                        store, telegramTokenText, telegramChatText, webhookText,
+                        telegramOn, webhookOn,
+                    )
+                    if (err != null) {
+                        channelError = err
+                    } else {
+                        channelError = null
+                        telegramTokenText = ""
+                        telegramChatText = ""
+                        webhookText = ""
+                        channelsSavedTick += 1
+                        toast(context, "Saved")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ActionButton("Test Telegram", null, filled = false, modifier = Modifier.weight(1f)) {
+                        val err = saveChannels(
+                            store, telegramTokenText, telegramChatText, webhookText,
+                            telegramOn, webhookOn,
+                        )
+                        if (err != null) {
+                            channelError = err
+                            return@ActionButton
+                        }
+                        channelError = null
+                        telegramTokenText = ""; telegramChatText = ""; webhookText = ""
+                        channelsSavedTick += 1
+                        val token = store.telegramToken
+                        val chatId = store.telegramChatId
+                        if (token.isBlank() || chatId.isBlank()) {
+                            channelError = "Telegram not set"
+                            return@ActionButton
+                        }
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                Channels.sendTelegram(token, chatId, "Pilot · Test")
+                            }
+                            result.onSuccess { toast(context, "Sent") }
+                                .onFailure {
+                                    store.addActivity("Telegram failed · ${it.message}")
+                                    toast(context, it.message ?: "Failed")
+                                }
+                        }
+                    }
+                    ActionButton("Test webhook", null, filled = false, modifier = Modifier.weight(1f)) {
+                        val err = saveChannels(
+                            store, telegramTokenText, telegramChatText, webhookText,
+                            telegramOn, webhookOn,
+                        )
+                        if (err != null) {
+                            channelError = err
+                            return@ActionButton
+                        }
+                        channelError = null
+                        telegramTokenText = ""; telegramChatText = ""; webhookText = ""
+                        channelsSavedTick += 1
+                        val url = store.webhookUrl
+                        if (url.isBlank()) {
+                            channelError = "Webhook not set"
+                            return@ActionButton
+                        }
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                Channels.sendWebhook(
+                                    url, "test",
+                                    store.machineName, "Pilot · Test",
+                                )
+                            }
+                            result.onSuccess { toast(context, "Sent") }
+                                .onFailure {
+                                    store.addActivity("Webhook failed · ${it.message}")
+                                    toast(context, it.message ?: "Failed")
+                                }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ActionButton(
+                    "Clear channels", null, filled = false, danger = true,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    store.clearChannels()
+                    telegramOn = false
+                    webhookOn = false
+                    telegramTokenText = ""
+                    telegramChatText = ""
+                    webhookText = ""
+                    channelError = null
+                    channelsSavedTick += 1
+                    toast(context, "Removed")
+                }
             }
 
             Card {
@@ -1075,4 +1209,38 @@ private fun parseTimeMinutes(text: String): Int? {
     val minute = parts[1].toIntOrNull() ?: return null
     if (hour !in 0..23 || minute !in 0..59) return null
     return hour * 60 + minute
+}
+
+/** Validate + save entered channel secrets. Empty field = keep saved value. */
+private fun saveChannels(
+    store: Store,
+    tokenText: String,
+    chatText: String,
+    webhookText: String,
+    telegramOn: Boolean,
+    webhookOn: Boolean,
+): String? {
+    val token = tokenText.trim().ifBlank { store.telegramToken }
+    val chatId = chatText.trim().ifBlank { store.telegramChatId }
+    val webhook = webhookText.trim().ifBlank { store.webhookUrl }
+    if (tokenText.isNotBlank() && !Logic.isValidTelegramToken(tokenText)) {
+        return "Invalid bot token"
+    }
+    if (chatText.isNotBlank() && !Logic.isValidTelegramChatId(chatText)) {
+        return "Invalid chat ID"
+    }
+    if (webhookText.isNotBlank() && !Logic.isValidHttpsUrl(webhookText)) {
+        return "Invalid webhook URL · https required"
+    }
+    if (telegramOn && (token.isBlank() || chatId.isBlank())) return "Telegram not set"
+    if (telegramOn && !Logic.isValidTelegramToken(token)) return "Invalid bot token"
+    if (telegramOn && !Logic.isValidTelegramChatId(chatId)) return "Invalid chat ID"
+    if (webhookOn && webhook.isBlank()) return "Webhook not set"
+    if (webhookOn && !Logic.isValidHttpsUrl(webhook)) {
+        return "Invalid webhook URL · https required"
+    }
+    if (tokenText.isNotBlank()) store.telegramToken = tokenText.trim()
+    if (chatText.isNotBlank()) store.telegramChatId = chatText.trim()
+    if (webhookText.isNotBlank()) store.webhookUrl = webhookText.trim()
+    return null
 }

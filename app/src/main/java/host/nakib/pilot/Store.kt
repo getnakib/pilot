@@ -16,14 +16,37 @@ class Store(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("pilot", Context.MODE_PRIVATE)
 
-    // ---- API key (Keystore AES-GCM, never plaintext) ----
+    // ---- Secrets (Keystore AES-GCM, never plaintext, never logged) ----
+    private fun getSecret(prefKey: String): String =
+        decrypt(prefs.getString(prefKey, null)) ?: ""
+
+    private fun setSecret(prefKey: String, value: String) {
+        prefs.edit().putString(prefKey, encrypt(value.trim())).apply()
+    }
+
     var apiKey: String
-        get() = decrypt(prefs.getString("api_key_enc", null)) ?: ""
-        set(value) {
-            prefs.edit().putString("api_key_enc", encrypt(value.trim())).apply()
-        }
+        get() = getSecret("api_key_enc")
+        set(value) = setSecret("api_key_enc", value)
 
     fun clearApiKey() = prefs.edit().remove("api_key_enc").apply()
+
+    var telegramToken: String
+        get() = getSecret("telegram_token_enc")
+        set(value) = setSecret("telegram_token_enc", value)
+    var telegramChatId: String
+        get() = getSecret("telegram_chat_enc")
+        set(value) = setSecret("telegram_chat_enc", value)
+    var webhookUrl: String
+        get() = getSecret("webhook_url_enc")
+        set(value) = setSecret("webhook_url_enc", value)
+
+    fun clearChannels() {
+        prefs.edit()
+            .remove("telegram_token_enc").remove("telegram_chat_enc")
+            .remove("webhook_url_enc")
+            .putBoolean("telegram_on", false).putBoolean("webhook_on", false)
+            .apply()
+    }
 
     private fun secretKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -126,6 +149,16 @@ class Store(context: Context) {
     var lastKnownState: String
         get() = prefs.getString("last_state", "") ?: ""
         set(v) = prefs.edit().putString("last_state", v).apply()
+    var telegramOn: Boolean
+        get() = prefs.getBoolean("telegram_on", false)
+        set(v) = prefs.edit().putBoolean("telegram_on", v).apply()
+    var webhookOn: Boolean
+        get() = prefs.getBoolean("webhook_on", false)
+        set(v) = prefs.edit().putBoolean("webhook_on", v).apply()
+    val anyChannelOn: Boolean get() = telegramOn || webhookOn
+    var leaseRenewedMs: Long
+        get() = prefs.getLong("lease_renewed_ms", 0L)
+        set(v) = prefs.edit().putLong("lease_renewed_ms", v).apply()
     var lastContainerStates: String
         get() = prefs.getString("last_containers", "") ?: ""
         set(v) = prefs.edit().putString("last_containers", v).apply()

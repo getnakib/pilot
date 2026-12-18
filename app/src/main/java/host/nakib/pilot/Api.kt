@@ -14,8 +14,12 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-class ApiException(val status: Int, val code: String, message: String) :
-    Exception(message)
+class ApiException(
+    val status: Int,
+    val code: String,
+    message: String,
+    val retryAfterSeconds: Long? = null,
+) : Exception(message)
 
 data class Machine(
     val id: String,
@@ -129,11 +133,7 @@ private fun JSONObject.optIntOrNull(key: String): Int? =
     if (has(key) && !isNull(key)) optInt(key) else null
 
 class Api(private val apiKey: String) {
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        .writeTimeout(120, TimeUnit.SECONDS)
-        .build()
+    private val client = sharedClient
 
     private fun request(
         method: String,
@@ -146,7 +146,7 @@ class Api(private val apiKey: String) {
             .url(BASE + path)
             .header("X-API-Key", apiKey)
             .header("Accept", "application/json")
-            .header("User-Agent", "Pilot/0.1.0")
+            .header("User-Agent", "Pilot/0.1.3")
         if (idempotency) builder.header("Idempotency-Key", "pilot-" + UUID.randomUUID())
         extraHeaders.forEach { (k, v) -> builder.header(k, v) }
         when (method) {
@@ -160,7 +160,7 @@ class Api(private val apiKey: String) {
     private fun executeJson(req: Request): JSONObject {
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string() ?: ""
-            if (!resp.isSuccessful) throw errorFrom(resp.code, text)
+            if (!resp.isSuccessful) throw errorFrom(resp.code, text, resp.header("Retry-After"))
             if (text.isBlank()) return JSONObject()
             return try {
                 JSONObject(text)
@@ -170,19 +170,27 @@ class Api(private val apiKey: String) {
         }
     }
 
-    private fun errorFrom(status: Int, text: String): ApiException {
+    private fun errorFrom(status: Int, text: String, retryAfterHeader: String? = null): ApiException {
         var code = "http_$status"
         var message = "HTTP $status"
+        var retryAfter = retryAfterHeader?.toLongOrNull()
         try {
-            val err = JSONObject(text).optJSONObject("error")
+            val root = JSONObject(text)
+            val err = root.optJSONObject("error")
             if (err != null) {
                 code = err.optString("code", code)
                 message = err.optString("message", message)
+                if (err.has("retryAfterSeconds") && !err.isNull("retryAfterSeconds")) {
+                    retryAfter = err.optLong("retryAfterSeconds")
+                }
+            }
+            if (root.has("retryAfterSeconds") && !root.isNull("retryAfterSeconds")) {
+                retryAfter = root.optLong("retryAfterSeconds")
             }
         } catch (e: Exception) {
             if (text.isNotBlank()) message = text.take(200)
         }
-        return ApiException(status, code, message)
+        return ApiException(status, code, message, retryAfter)
     }
 
     private fun jsonBody(obj: JSONObject): RequestBody =
@@ -444,7 +452,7 @@ class Api(private val apiKey: String) {
         )
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
-                throw errorFrom(resp.code, resp.body?.string() ?: "")
+                throw errorFrom(resp.code, resp.body?.string() ?: "", resp.header("Retry-After"))
             }
             val body = resp.body ?: throw ApiException(resp.code, "empty", "Empty response")
             dest.outputStream().use { out -> body.byteStream().copyTo(out) }
@@ -492,6 +500,11 @@ class Api(private val apiKey: String) {
     }
 
     companion object {
+        private val sharedClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(120, TimeUnit.SECONDS)
+            .build()
         private const val BASE = "https://api.instabox.sh"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val EMPTY_JSON = "{}".toRequestBody(JSON_MEDIA)

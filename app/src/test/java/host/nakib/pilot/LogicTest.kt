@@ -90,4 +90,48 @@ class LogicTest {
         assertEquals(Logic.MachineState.COOLDOWN, Logic.parseState("suspended", now + 60_000, now))
         assertEquals(Logic.MachineState.PAUSED, Logic.parseState("suspended", now - 60_000, now))
     }
+
+    @Test fun backoffHonoursRetryAfterAndCaps() {
+        assertEquals(60_000L, Logic.backoffMs(1, 60))
+        assertEquals(300_000L, Logic.backoffMs(1, 9999))
+        assertEquals(10_000L, Logic.backoffMs(1, null))
+        assertEquals(20_000L, Logic.backoffMs(2, null))
+        assertEquals(40_000L, Logic.backoffMs(3, null))
+        assertEquals(300_000L, Logic.backoffMs(20, null))
+        assertEquals(10_000L, Logic.backoffMs(1, 0))
+    }
+
+    @Test fun channelValidation() {
+        assertTrue(Logic.isValidHttpsUrl("https://example.com/hook?x=1"))
+        assertFalse(Logic.isValidHttpsUrl("http://example.com/hook"))
+        assertFalse(Logic.isValidHttpsUrl("https://"))
+        assertFalse(Logic.isValidHttpsUrl("not a url"))
+        assertFalse(Logic.isValidHttpsUrl(""))
+        assertTrue(Logic.isValidTelegramToken("123456789:AAEabcdefghijklmnopqrstuvwxyz1234"))
+        assertFalse(Logic.isValidTelegramToken("not-a-token"))
+        assertFalse(Logic.isValidTelegramToken(""))
+        assertTrue(Logic.isValidTelegramChatId("123456789"))
+        assertTrue(Logic.isValidTelegramChatId("-1001234567890"))
+        assertTrue(Logic.isValidTelegramChatId("@pilot_alerts"))
+        assertFalse(Logic.isValidTelegramChatId("abc"))
+        assertFalse(Logic.isValidTelegramChatId(""))
+    }
+
+    @Test fun webhookPayloadEscapes() {
+        val json = Logic.webhookJson("slept", "personal", "a \"b\" \\ c\nd", 123L)
+        assertEquals(
+            "{\"event\":\"slept\",\"machine\":\"personal\"," +
+                "\"message\":\"a \\\"b\\\" \\\\ c\\nd\",\"timestamp\":123}",
+            json,
+        )
+        assertEquals("personal · slept", Logic.telegramText("personal", "slept"))
+        assertEquals("slept", Logic.telegramText("", "slept"))
+    }
+
+    @Test fun pollIntervalsAreRateFriendly() {
+        assertEquals(10_000L, Logic.POLL_MACHINE_MS)
+        assertEquals(2_000L, Logic.POLL_TRANSITION_MS)
+        assertEquals(30_000L, Logic.POLL_METRICS_MS)
+        assertEquals(60_000L, Logic.POLL_USAGE_MS)
+    }
 }

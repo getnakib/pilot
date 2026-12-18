@@ -6,10 +6,16 @@ Disk / Egress gauge tiles, usage bars, metrics chart, containers, terminal,
 ports, files, processes, logs, snapshots, activity, settings.
 
 - Instant UI from local cache, realtime background refresh, swipe down to reload.
-- No loading wheel.
-- Native notifications for sleep / awake / cooldown / disk / egress /
-  container exit, cap protection and keep-awake schedule.
-- API key entered in the app, encrypted with Android Keystore, never in code.
+- No loading wheel, no visible refresh indicator: data updates in place.
+- Rate-limit friendly polling: machine 10s (2s during transitions),
+  metrics 30s, usage 60s, lists 30-60s and on entry; polling stops when
+  the app is backgrounded; 429/5xx back off exponentially (Retry-After
+  honoured). Overview is ~9 requests/min foreground.
+- Native notifications plus optional Telegram and webhook channels for
+  sleep / awake / cooldown / disk / egress / container exit, cap
+  protection and keep-awake schedule. Channels default off.
+- API key and channel secrets entered in the app, encrypted with Android
+  Keystore, masked in UI, never in code or logs.
 
 ## Build
 
