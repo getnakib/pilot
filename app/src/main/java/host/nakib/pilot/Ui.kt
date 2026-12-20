@@ -55,6 +55,11 @@ object PilotColors {
     val SurfaceAlt = Color(0xFF0E1216)
     val Panel3 = Color(0xFF161D24)
     val Raised = Color(0xFF1D242C)
+    // Dock sits one clear step above Bg/Surface so the floating bar
+    // reads against content at a glance (v1.0.1 device feedback).
+    val Dock = Color(0xFF202932)
+    val DockBorder = Color(0xFF46545F)
+    val DockActive = Color(0xFF303C47)
     val Border = Color(0xFF232B33)
     val Border2 = Color(0xFF2C3640)
     val Text = Color(0xFFE8EDF1)
@@ -371,6 +376,37 @@ fun ToggleRow(label: String, checked: Boolean, value: String = "", onChange: (Bo
                 uncheckedThumbColor = PilotColors.Muted,
                 uncheckedTrackColor = PilotColors.Border,
                 uncheckedBorderColor = PilotColors.Border2,
+            ),
+        )
+    }
+}
+
+/** Toggle that exists but the plan locks: visible, honest, not fake. */
+@Composable
+fun LockedToggleRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                label, color = PilotColors.Text, fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                value, color = PilotColors.Muted, fontSize = 11.5.sp,
+                fontFamily = PilotMono, maxLines = 1, softWrap = false,
+            )
+        }
+        Switch(
+            checked = true, onCheckedChange = null, enabled = false,
+            colors = SwitchDefaults.colors(
+                disabledCheckedThumbColor = PilotColors.Muted,
+                disabledCheckedTrackColor = PilotColors.Border2,
+                disabledCheckedBorderColor = PilotColors.Border2,
             ),
         )
     }

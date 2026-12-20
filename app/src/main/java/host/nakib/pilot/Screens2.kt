@@ -1188,14 +1188,14 @@ fun SettingsScreen(state: PilotState) {
             Spacer(Modifier.height(8.dp))
             Card {
                 if (free == true) {
-                    ValueRow("Auto-pause when idle", "30 min")
+                    LockedToggleRow("Auto idle", "30 min · Free")
                 } else if (free == false) {
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Auto-pause when idle", color = PilotColors.Text,
+                            "Auto idle", color = PilotColors.Text,
                             fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
@@ -1224,7 +1224,7 @@ fun SettingsScreen(state: PilotState) {
                     }
                     Text("min", color = PilotColors.Dim, fontSize = 11.sp)
                 } else {
-                    ValueRow("Auto-pause when idle", "—")
+                    LockedToggleRow("Auto idle", "—")
                 }
                 RowDivider()
                 ToggleRow(

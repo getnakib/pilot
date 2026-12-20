@@ -603,8 +603,8 @@ fun OverviewScreen(state: PilotState) {
                 )
                 RowDivider()
                 ValueRow(
-                    "Auto-pause",
-                    machine?.autoSuspendSeconds?.let { "${it / 60} min idle" } ?: "30 min idle",
+                    "Auto idle",
+                    machine?.autoSuspendSeconds?.let { "${it / 60} min" } ?: "30 min",
                 )
                 RowDivider()
                 ValueRow("Updated", formatDateTime(state.lastUpdatedMs.takeIf { it > 0 }))

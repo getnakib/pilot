@@ -55,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -412,9 +414,10 @@ fun PilotRoot() {
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .height(60.dp)
+                .shadow(16.dp, RoundedCornerShape(10.dp), clip = false)
                 .clip(RoundedCornerShape(10.dp))
-                .background(PilotColors.Surface)
-                .border(1.dp, PilotColors.Border2, RoundedCornerShape(10.dp))
+                .background(PilotColors.Dock)
+                .border(1.5.dp, PilotColors.DockBorder, RoundedCornerShape(10.dp))
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -427,7 +430,7 @@ fun PilotRoot() {
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (moreSelected) PilotColors.Raised else PilotColors.Surface)
+                    .background(if (moreSelected) PilotColors.DockActive else Color.Transparent)
                     .clickable { moreOpen = true }
                     .padding(horizontal = 2.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -451,7 +454,7 @@ fun PilotRoot() {
     if (moreOpen) {
         ModalBottomSheet(
             onDismissRequest = { moreOpen = false },
-            containerColor = PilotColors.Surface,
+            containerColor = PilotColors.Dock,
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 moreScreens.chunked(3).forEach { rowItems ->
@@ -465,10 +468,10 @@ fun PilotRoot() {
                                     .weight(1f)
                                     .height(84.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(PilotColors.SurfaceAlt)
+                                    .background(PilotColors.Surface)
                                     .border(
                                         1.dp,
-                                        if (screen == item) PilotColors.Amber else PilotColors.Border,
+                                        if (screen == item) PilotColors.Amber else PilotColors.DockBorder,
                                         RoundedCornerShape(10.dp),
                                     )
                                     .clickable {
@@ -512,7 +515,7 @@ private fun PillItem(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) PilotColors.Raised else PilotColors.Surface)
+            .background(if (selected) PilotColors.DockActive else Color.Transparent)
             .clickable { onClick() }
             .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
