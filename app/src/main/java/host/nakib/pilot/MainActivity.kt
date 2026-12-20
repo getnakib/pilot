@@ -27,17 +27,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Article
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -55,7 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,17 +71,17 @@ import kotlinx.coroutines.sync.Mutex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 
-enum class Screen(val title: String, val icon: ImageVector) {
-    Overview("Overview", Icons.Filled.Speed),
-    Containers("Containers", Icons.Filled.Inventory2),
-    Terminal("Terminal", Icons.Filled.Terminal),
-    Ports("Ports", Icons.Filled.Language),
-    Files("Files", Icons.Filled.Folder),
-    Processes("Processes", Icons.Filled.Memory),
-    Logs("Logs", Icons.Filled.Article),
-    Snapshots("Snapshots", Icons.Filled.PhotoCamera),
-    Activity("Activity", Icons.Filled.History),
-    Settings("Settings", Icons.Filled.Settings),
+enum class Screen(val title: String, val icon: ImageVector, val dockLabel: String = title) {
+    Overview("Overview", Icons.Rounded.GridView),
+    Containers("Containers", Icons.Rounded.Inventory2, "Boxes"),
+    Terminal("Terminal", Icons.Rounded.Terminal),
+    Ports("Ports", Icons.Rounded.Lan),
+    Files("Files", Icons.Rounded.FolderOpen),
+    Processes("Processes", Icons.Rounded.Memory),
+    Logs("Logs", Icons.Rounded.ReceiptLong),
+    Snapshots("Snapshots", Icons.Rounded.PhotoCamera),
+    Activity("Activity", Icons.Rounded.History),
+    Settings("Settings", Icons.Rounded.Settings),
 }
 
 class PilotState(val store: Store, private val appContext: android.content.Context) {
@@ -396,9 +396,7 @@ fun PilotRoot() {
                         Screen.Logs -> LogsScreen(state)
                         Screen.Snapshots -> SnapshotsScreen(state)
                         Screen.Activity -> ActivityScreen(state)
-                        Screen.Settings -> SettingsScreen(state) {
-                            screen = Screen.Overview
-                        }
+                        Screen.Settings -> SettingsScreen(state)
                     }
                 }
             }
@@ -413,11 +411,11 @@ fun PilotRoot() {
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 12.dp)
-                .height(68.dp)
-                .shadow(18.dp, RoundedCornerShape(50))
-                .clip(RoundedCornerShape(50))
-                .background(PilotColors.SurfaceAlt)
-                .padding(5.dp),
+                .height(60.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(PilotColors.Surface)
+                .border(1.dp, PilotColors.Border2, RoundedCornerShape(10.dp))
+                .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             mainScreens.forEach { item ->
@@ -428,22 +426,22 @@ fun PilotRoot() {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(50))
-                    .background(if (moreSelected) PilotColors.TealDim else PilotColors.SurfaceAlt)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (moreSelected) PilotColors.Raised else PilotColors.Surface)
                     .clickable { moreOpen = true }
                     .padding(horizontal = 2.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
                 Icon(
-                    Icons.Filled.MoreHoriz, contentDescription = "More",
-                    tint = if (moreSelected) PilotColors.Teal else PilotColors.Muted,
+                    Icons.Rounded.MoreHoriz, contentDescription = "More",
+                    tint = if (moreSelected) PilotColors.Amber else PilotColors.Muted,
                     modifier = Modifier.size(21.dp),
                 )
                 Text(
                     "More",
-                    color = if (moreSelected) PilotColors.Teal else PilotColors.Muted,
-                    fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                    color = if (moreSelected) PilotColors.Amber else PilotColors.Muted,
+                    fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -455,20 +453,23 @@ fun PilotRoot() {
             onDismissRequest = { moreOpen = false },
             containerColor = PilotColors.Surface,
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 moreScreens.chunked(3).forEach { rowItems ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rowItems.forEach { item ->
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(
-                                        if (screen == item) PilotColors.TealDim
-                                        else PilotColors.SurfaceAlt
+                                    .height(84.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(PilotColors.SurfaceAlt)
+                                    .border(
+                                        1.dp,
+                                        if (screen == item) PilotColors.Amber else PilotColors.Border,
+                                        RoundedCornerShape(10.dp),
                                     )
                                     .clickable {
                                         screen = item
@@ -479,14 +480,14 @@ fun PilotRoot() {
                             ) {
                                 Icon(
                                     item.icon, contentDescription = item.title,
-                                    tint = if (screen == item) PilotColors.Teal else PilotColors.Muted,
-                                    modifier = Modifier.size(24.dp),
+                                    tint = if (screen == item) PilotColors.Amber else PilotColors.Muted,
+                                    modifier = Modifier.size(23.dp),
                                 )
-                                Spacer(Modifier.height(6.dp))
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     item.title,
-                                    color = if (screen == item) PilotColors.Teal else PilotColors.Text,
-                                    fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                                    color = if (screen == item) PilotColors.Amber else PilotColors.Text,
+                                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
                                     maxLines = 1, softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -510,8 +511,8 @@ private fun PillItem(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) PilotColors.TealDim else PilotColors.SurfaceAlt)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) PilotColors.Raised else PilotColors.Surface)
             .clickable { onClick() }
             .padding(horizontal = 2.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -519,13 +520,13 @@ private fun PillItem(
     ) {
         Icon(
             item.icon, contentDescription = item.title,
-            tint = if (selected) PilotColors.Teal else PilotColors.Muted,
+            tint = if (selected) PilotColors.Amber else PilotColors.Muted,
             modifier = Modifier.size(21.dp),
         )
         Text(
-            item.title,
-            color = if (selected) PilotColors.Teal else PilotColors.Muted,
-            fontSize = 10.sp, fontWeight = FontWeight.Medium,
+            item.dockLabel,
+            color = if (selected) PilotColors.Amber else PilotColors.Muted,
+            fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
     }

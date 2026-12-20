@@ -10,6 +10,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,29 +25,34 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backspace
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,10 +64,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,36 +84,46 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun ScreenScaffold(title: String, state: PilotState, content: @Composable () -> Unit) {
+fun ScreenScaffold(
+    title: String,
+    state: PilotState,
+    headerAction: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    title, color = PilotColors.Text, fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
+        if (title != "Overview") {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        title, color = PilotColors.Text, fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    headerAction?.invoke()
+                }
+                state.error?.let { err ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(err, color = PilotColors.Red, fontSize = 14.sp)
+                }
             }
-            state.error?.let { err ->
-                Spacer(Modifier.height(8.dp))
-                Text(err, color = PilotColors.Red, fontSize = 14.sp)
-            }
+        } else if (state.error != null) {
+            item { Text(state.error!!, color = PilotColors.Red, fontSize = 14.sp) }
         }
         item {
             if (!state.hasKey && title != "Settings") {
                 Card {
-                    SectionTitle("API key")
+                    Eyebrow("API key")
                     Spacer(Modifier.height(12.dp))
                     ActionButton(
-                        "Open Settings", Icons.Filled.Settings, filled = true,
+                        "Open Settings", Icons.Rounded.Settings, filled = true,
                         modifier = Modifier.fillMaxWidth(),
                     ) { state.openSettings() }
                 }
@@ -131,6 +151,7 @@ fun formatDateTime(ms: Long?): String {
 
 fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
+/** Preview field: dim label above, mono input in a bordered box. */
 @Composable
 fun PilotTextField(
     value: String,
@@ -140,30 +161,65 @@ fun PilotTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
     password: Boolean = false,
+    placeholder: String = "",
+    showLabel: Boolean = true,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        modifier = modifier.fillMaxWidth(),
-        singleLine = singleLine,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        visualTransformation = if (password) {
-            androidx.compose.ui.text.input.PasswordVisualTransformation()
-        } else {
-            androidx.compose.ui.text.input.VisualTransformation.None
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PilotColors.Teal,
-            unfocusedBorderColor = PilotColors.Border,
-            focusedLabelColor = PilotColors.Teal,
-            unfocusedLabelColor = PilotColors.Muted,
-            focusedTextColor = PilotColors.Text,
-            unfocusedTextColor = PilotColors.Text,
-            cursorColor = PilotColors.Teal,
-        ),
-        shape = RoundedCornerShape(14.dp),
-    )
+    Column(modifier) {
+        if (showLabel) {
+            Text(
+                label, color = PilotColors.Dim, fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+        Box(
+            Modifier.fillMaxWidth().height(if (singleLine) 48.dp else 96.dp)
+                .clip(ControlShape)
+                .background(PilotColors.SurfaceAlt)
+                .border(1.dp, PilotColors.Border2, ControlShape)
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (value.isEmpty() && placeholder.isNotBlank()) {
+                Text(
+                    placeholder, color = PilotColors.Dim, fontSize = 13.5.sp,
+                    fontFamily = PilotMono, maxLines = 1, softWrap = false,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = singleLine,
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                visualTransformation = if (password) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                textStyle = TextStyle(
+                    color = PilotColors.Text, fontSize = 13.5.sp,
+                    fontFamily = PilotMono,
+                ),
+                cursorBrush = SolidColor(PilotColors.Amber),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+fun ItemCard(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().panel().padding(12.dp)) { content() }
+}
+
+@Composable
+fun EmptyPanel(text: String) {
+    Box(
+        Modifier.fillMaxWidth().panel().padding(vertical = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = PilotColors.Muted, fontSize = 13.sp)
+    }
 }
 
 @Composable
@@ -171,6 +227,7 @@ fun OverviewScreen(state: PilotState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var rackSelected by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
             nowMs = System.currentTimeMillis()
@@ -182,6 +239,8 @@ fun OverviewScreen(state: PilotState) {
     val machineState = machine?.let {
         Logic.parseState(it.state, it.cooldownUntilMs, nowMs)
     } ?: Logic.MachineState.UNKNOWN
+    val running = machineState == Logic.MachineState.RUNNING
+    val paused = machineState == Logic.MachineState.PAUSED
 
     fun lifecycle(action: String, label: String) {
         val api = state.api() ?: return
@@ -190,7 +249,6 @@ fun OverviewScreen(state: PilotState) {
             try {
                 withContext(Dispatchers.IO) { api.lifecycle(id, action) }
                 if (action == "suspend") {
-                    // Manual pause wins over schedule until window end approx.
                     state.store.manualPauseUntilMs = nowMs + 12 * 3600_000L
                 }
                 if (action == "resume" || action == "start") {
@@ -206,95 +264,140 @@ fun OverviewScreen(state: PilotState) {
     }
 
     ScreenScaffold("Overview", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // Hero
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusDot(running)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    machine?.name ?: "—", color = PilotColors.Text,
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when (machineState) {
+                        Logic.MachineState.RUNNING -> "Running"
+                        Logic.MachineState.PAUSED -> "Paused"
+                        Logic.MachineState.STOPPED -> "Stopped"
+                        Logic.MachineState.COOLDOWN -> "Cooldown"
+                        Logic.MachineState.TRANSITION -> "Working"
+                        Logic.MachineState.UNKNOWN -> "—"
+                    },
+                    color = if (paused) PilotColors.Muted else PilotColors.Text,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, softWrap = false,
+                )
+            }
+
+            val remainingSec: Long?
+            val capLabel: String
+            val capChip: String
+            when (machineState) {
+                Logic.MachineState.RUNNING -> {
+                    val started = machine?.runStartedAtMs
+                    val cap = machine?.maxRunMinutes
+                    remainingSec = if (started != null && cap != null && cap > 0) {
+                        (cap * 60L - (nowMs - started) / 1000).coerceAtLeast(0)
+                    } else null
+                    capLabel = "Cap left"
+                    capChip = if ((cap ?: 0) >= 480) "Cap 8 h" else "2 h to 8 h"
+                }
+                Logic.MachineState.COOLDOWN -> {
+                    val until = machine?.cooldownUntilMs
+                    remainingSec = if (until != null) {
+                        ((until - nowMs) / 1000).coerceAtLeast(0)
+                    } else null
+                    capLabel = "Cooldown"
+                    capChip = "Wait"
+                }
+                Logic.MachineState.PAUSED -> {
+                    remainingSec = 8 * 3600L
+                    capLabel = "Cap ceiling"
+                    capChip = "Starts at 2 h"
+                }
+                else -> {
+                    remainingSec = null
+                    capLabel = "Cap left"
+                    capChip = "2 h to 8 h"
+                }
+            }
+            val latest = state.metrics?.samples?.lastOrNull()
+            val diskUsed = state.metrics?.diskUsedBytes
+            val diskSize = state.metrics?.diskSizeBytes
+            val rackUnits = listOf(
+                RackUnit(
+                    "Compute",
+                    "${machine?.vcpus ?: 4} vCPU" +
+                        if (running && latest != null) ", %.1f%%".format(latest.cpuPct) else "",
+                ),
+                RackUnit(
+                    "Memory",
+                    if (latest != null && latest.memTotal > 0) {
+                        "%.1f / %.1f GiB".format(
+                            latest.memUsed / 1073741824.0,
+                            latest.memTotal / 1073741824.0,
+                        )
+                    } else "—",
+                ),
+                RackUnit(
+                    "Disk",
+                    if (diskUsed != null) {
+                        "%.1f / %d GiB, /data".format(
+                            diskUsed / 1073741824.0,
+                            machine?.diskGiB ?: 20,
+                        )
+                    } else "—",
+                ),
+                RackUnit(
+                    "Network",
+                    usage?.let { "egress %.1f GiB".format(it.egressGiB) } ?: "—",
+                ),
+                RackUnit(
+                    "Snapshot",
+                    usage?.let { "${it.snapshots} / ${it.maxSnapshots} stored" } ?: "—",
+                ),
+            )
             Card {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        machine?.name ?: "—", color = PilotColors.Text,
-                        fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 1, softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    val (label, color) = when (machineState) {
-                        Logic.MachineState.RUNNING -> "Running" to PilotColors.Green
-                        Logic.MachineState.PAUSED -> "Paused" to PilotColors.Amber
-                        Logic.MachineState.STOPPED -> "Stopped" to PilotColors.Muted
-                        Logic.MachineState.COOLDOWN -> "Cooldown" to PilotColors.Red
-                        Logic.MachineState.TRANSITION -> "Working" to PilotColors.Teal
-                        Logic.MachineState.UNKNOWN -> "—" to PilotColors.Muted
-                    }
-                    StatusPill(label, color)
+                    Eyebrow(capLabel)
+                    InfoChip(capChip)
                 }
-                Spacer(Modifier.height(16.dp))
-                val remainingSec: Long?
-                val caption: String
-                val fraction: Float?
-                when (machineState) {
-                    Logic.MachineState.RUNNING -> {
-                        val started = machine?.runStartedAtMs
-                        val cap = machine?.maxRunMinutes
-                        if (started != null && cap != null && cap > 0) {
-                            val elapsed = (nowMs - started) / 1000
-                            remainingSec = (cap * 60L - elapsed).coerceAtLeast(0)
-                            fraction = remainingSec.toFloat() / (cap * 60f)
-                            caption = if (cap >= 480) "Cap 8 h" else "Cap 2 h → 8 h"
-                        } else {
-                            remainingSec = null; fraction = null; caption = "Remaining"
-                        }
-                    }
-                    Logic.MachineState.COOLDOWN -> {
-                        val until = machine?.cooldownUntilMs
-                        remainingSec = if (until != null) {
-                            ((until - nowMs) / 1000).coerceAtLeast(0)
-                        } else null
-                        fraction = null
-                        caption = "Cooldown"
-                    }
-                    Logic.MachineState.PAUSED -> {
-                        remainingSec = 8 * 3600L; fraction = 1f; caption = "Ceiling"
-                    }
-                    else -> {
-                        remainingSec = null; fraction = null; caption = "Remaining"
-                    }
-                }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    RuntimeRing(
-                        remainingText = remainingSec?.let { Logic.formatDuration(it) } ?: "—",
-                        caption = caption,
-                        fraction = fraction,
-                        color = if (machineState == Logic.MachineState.COOLDOWN) {
-                            PilotColors.Red
-                        } else PilotColors.Teal,
+                CountdownText(
+                    remainingSec?.let { Logic.formatDuration(it) } ?: "—",
+                    paused = paused || machineState == Logic.MachineState.STOPPED,
+                )
+                if (state.store.protectionOn) {
+                    Spacer(Modifier.height(4.dp))
+                    InfoChip(
+                        "Cap protection ${state.store.protectionThresholdMin} min",
+                        amber = true,
                     )
                 }
-                if (machineState == Logic.MachineState.PAUSED) {
-                    Spacer(Modifier.height(6.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("Run cap 2 h → 8 h", color = PilotColors.Muted, fontSize = 13.sp, maxLines = 1, softWrap = false)
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(4.dp))
+                RackFigure(rackUnits, rackSelected, running) { rackSelected = it }
+                Spacer(Modifier.height(12.dp))
+                RowDivider()
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (machineState) {
                         Logic.MachineState.RUNNING -> {
-                            ActionButton("Pause", Icons.Filled.Pause, filled = true, modifier = Modifier.weight(1f)) {
+                            ActionButton("Pause", Icons.Rounded.Pause, filled = true, modifier = Modifier.weight(1.4f)) {
                                 lifecycle("suspend", "Pause")
                             }
-                            ActionButton("Restart", Icons.Filled.RestartAlt, filled = false, modifier = Modifier.weight(1f)) {
+                            ActionButton("Restart", Icons.Rounded.RestartAlt, filled = false, modifier = Modifier.weight(1f)) {
                                 scope.launch {
                                     val api = state.api() ?: return@launch
                                     val id = machine?.id ?: return@launch
                                     try {
                                         withContext(Dispatchers.IO) {
                                             api.lifecycle(id, "stop")
-                                            // Wait for stopped, then start.
                                             val deadline = System.currentTimeMillis() + 90_000
                                             while (System.currentTimeMillis() < deadline) {
                                                 if (api.getMachine(id).state == "stopped") break
@@ -310,15 +413,15 @@ fun OverviewScreen(state: PilotState) {
                                     }
                                 }
                             }
-                            ActionButton("Stop", Icons.Filled.Stop, filled = false, danger = true, modifier = Modifier.weight(1f)) {
+                            ActionButton("Stop", Icons.Rounded.Stop, filled = false, danger = true, modifier = Modifier.weight(1f)) {
                                 lifecycle("stop", "Stop")
                             }
                         }
                         Logic.MachineState.PAUSED -> {
-                            ActionButton("Wake", Icons.Filled.PlayArrow, filled = true, modifier = Modifier.weight(1f)) {
+                            ActionButton("Wake", Icons.Rounded.PlayArrow, filled = true, modifier = Modifier.weight(1.4f)) {
                                 lifecycle("resume", "Wake")
                             }
-                            ActionButton("Stop", Icons.Filled.Stop, filled = false, danger = true, modifier = Modifier.weight(1f)) {
+                            ActionButton("Stop", Icons.Rounded.Stop, filled = false, danger = true, modifier = Modifier.weight(1f)) {
                                 scope.launch {
                                     val api = state.api() ?: return@launch
                                     val id = machine?.id ?: return@launch
@@ -326,7 +429,7 @@ fun OverviewScreen(state: PilotState) {
                                         withContext(Dispatchers.IO) {
                                             api.lifecycle(
                                                 id, "stop",
-                                                org.json.JSONObject().put("discardMemory", true)
+                                                org.json.JSONObject().put("discardMemory", true),
                                             )
                                         }
                                         state.refresh(Screen.Overview)
@@ -338,191 +441,203 @@ fun OverviewScreen(state: PilotState) {
                             }
                         }
                         Logic.MachineState.STOPPED -> {
-                            ActionButton("Start", Icons.Filled.PlayArrow, filled = true, modifier = Modifier.weight(1f)) {
+                            ActionButton("Start", Icons.Rounded.PlayArrow, filled = true, modifier = Modifier.weight(1.4f)) {
                                 lifecycle("start", "Start")
                             }
                         }
                         else -> {
-                            ActionButton("Wake", Icons.Filled.PlayArrow, filled = true, enabled = false, modifier = Modifier.weight(1f)) { }
+                            ActionButton("Wake", Icons.Rounded.PlayArrow, filled = true, enabled = false, modifier = Modifier.weight(1.4f)) { }
                         }
                     }
                 }
             }
 
-            // Round gauge tiles
-            val latest = state.metrics?.samples?.lastOrNull()
-            val running = machineState == Logic.MachineState.RUNNING
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GaugeTile(
+            val memFrac = if (latest != null && latest.memTotal > 0) {
+                latest.memUsed.toFloat() / latest.memTotal
+            } else null
+            val diskFrac = if (diskUsed != null && diskSize != null && diskSize > 0) {
+                diskUsed.toFloat() / diskSize
+            } else null
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile(
                     label = "CPU",
-                    value = if (running && latest != null) "%.1f%%".format(latest.cpuPct) else "—",
-                    fraction = if (running && latest != null) (latest.cpuPct / 100).toFloat() else null,
+                    chip = "${machine?.vcpus ?: 4} vCPU",
+                    value = when {
+                        paused -> "Off"
+                        running && latest != null -> "%.1f".format(latest.cpuPct)
+                        else -> "—"
+                    },
+                    unit = if (running && latest != null) "%" else "",
+                    fraction = null,
+                    spark = state.metrics?.samples?.map { it.cpuPct.toFloat() }
+                        ?.takeLast(24) ?: emptyList(),
+                    dimmed = paused,
                     modifier = Modifier.weight(1f),
                 )
-                GaugeTile(
+                MetricTile(
                     label = "Memory",
-                    value = if (running && latest != null && latest.memTotal > 0) {
-                        "%.1f GiB".format(latest.memUsed / 1073741824.0)
-                    } else "—",
-                    fraction = if (running && latest != null && latest.memTotal > 0) {
-                        latest.memUsed.toFloat() / latest.memTotal
-                    } else null,
+                    chip = memFrac?.let { "${(it * 100).toInt()}%" } ?: "—",
+                    value = when {
+                        paused -> "Off"
+                        latest != null && latest.memTotal > 0 ->
+                            "%.1f".format(latest.memUsed / 1073741824.0)
+                        else -> "—"
+                    },
+                    unit = if (!paused && latest != null && latest.memTotal > 0) {
+                        " / %.1f GiB".format(latest.memTotal / 1073741824.0)
+                    } else "",
+                    fraction = memFrac,
+                    dimmed = paused,
                     modifier = Modifier.weight(1f),
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val diskUsed = state.metrics?.diskUsedBytes
-                val diskSize = state.metrics?.diskSizeBytes
-                GaugeTile(
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile(
                     label = "Disk",
-                    value = if (diskUsed != null) "%.2f GiB".format(diskUsed / 1073741824.0) else "—",
-                    fraction = if (diskUsed != null && diskSize != null && diskSize > 0) {
-                        diskUsed.toFloat() / diskSize
-                    } else null,
+                    chip = diskFrac?.let { "${(it * 100).toInt()}%" } ?: "—",
+                    value = diskUsed?.let { "%.1f".format(it / 1073741824.0) } ?: "—",
+                    unit = " / ${machine?.diskGiB ?: 20} GiB",
+                    fraction = diskFrac,
                     modifier = Modifier.weight(1f),
                 )
-                GaugeTile(
+                MetricTile(
                     label = "Egress",
-                    value = usage?.let { "%.2f GiB".format(it.egressGiB) } ?: "—",
+                    chip = usage?.let { "${it.egressGiB.toInt()}%" } ?: "—",
+                    value = usage?.let { "%.1f".format(it.egressGiB) } ?: "—",
+                    unit = " / 100 GiB",
                     fraction = usage?.let { (it.egressGiB / 100).toFloat() },
                     modifier = Modifier.weight(1f),
                 )
             }
 
-            // Usage bars
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Eyebrow("Metrics")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(1, 6, 24).forEach { hours ->
+                        Chip(
+                            if (hours == 1) "60 min" else "${hours}h",
+                            state.metricsRangeHours == hours,
+                        ) {
+                            state.metricsRangeHours = hours
+                            scope.launch { state.refresh(Screen.Overview) }
+                        }
+                    }
+                }
+            }
             Card {
-                SectionTitle("Usage")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(width = 14.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(PilotColors.Ice))
+                    Spacer(Modifier.width(4.dp))
+                    Text("CPU %", color = PilotColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(16.dp))
+                    Box(Modifier.size(width = 14.dp, height = 3.dp).clip(RoundedCornerShape(2.dp)).background(PilotColors.BarFill))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Memory %", color = PilotColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text("0 to 100", color = PilotColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 Spacer(Modifier.height(8.dp))
+                MetricsChart(state.metrics?.samples ?: emptyList())
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Eyebrow("Usage")
+            Column(Modifier.fillMaxWidth().panel().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                UsageBar("Machines", usage?.let { "${it.machines} / ${it.maxMachines}" } ?: "—", null)
+                RowDivider()
+                UsageBar("Disk allocated", usage?.let { "${it.allocatedDiskGiB} GiB" } ?: "—", null)
+                RowDivider()
                 UsageBar(
                     "Starts today",
-                    usage?.let { "${it.startsUsed} / ${it.startsMax} · ${it.startsMax - it.startsUsed} left" } ?: "—",
+                    usage?.let { "${it.startsUsed} / ${it.startsMax}" } ?: "—",
                     usage?.let { if (it.startsMax > 0) it.startsUsed.toFloat() / it.startsMax else null },
                 )
+                RowDivider()
                 UsageBar(
                     "Snapshots",
                     usage?.let { "${it.snapshots} / ${it.maxSnapshots}" } ?: "—",
                     usage?.let { if (it.maxSnapshots > 0) it.snapshots.toFloat() / it.maxSnapshots else null },
                 )
+                RowDivider()
                 UsageBar(
-                    "Machines",
-                    usage?.let { "${it.machines} / ${it.maxMachines}" } ?: "—",
-                    usage?.let { if (it.maxMachines > 0) it.machines.toFloat() / it.maxMachines else null },
+                    "Egress",
+                    usage?.let { "%.1f / 100 GiB".format(it.egressGiB) } ?: "—",
+                    usage?.let { (it.egressGiB / 100).toFloat() },
                 )
+                RowDivider()
                 UsageBar(
-                    "Disk allocated",
-                    usage?.let { "${it.allocatedDiskGiB} GiB" } ?: "—",
-                    null,
-                )
-                val periodStart = usage?.periodStartMs
-                val periodEnd = usage?.periodEndMs
-                if (periodStart != null && periodEnd != null && periodEnd > periodStart) {
-                    val daysLeft = ((periodEnd - nowMs) / 86400_000L).coerceAtLeast(0)
-                    val frac = (nowMs - periodStart).toFloat() / (periodEnd - periodStart)
-                    UsageBar(
-                        "Period ${formatDateTime(periodStart).substringBeforeLast(" ")} – " +
-                            formatDateTime(periodEnd).substringBeforeLast(" "),
-                        "$daysLeft days left",
-                        frac,
-                    )
-                }
-                ValueRow(
                     "Running time",
                     usage?.let {
                         val totalMin = (it.runningHours * 60).toInt()
                         "${totalMin / 60} h ${totalMin % 60} min"
                     } ?: "—",
+                    null,
                 )
-            }
-
-            // Metrics chart
-            Card {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SectionTitle("Metrics")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 6, 24).forEach { hours ->
-                            Chip("${hours}h", state.metricsRangeHours == hours) {
-                                state.metricsRangeHours = hours
-                                scope.launch { state.refresh(Screen.Overview) }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                MetricsChart(state.metrics?.samples ?: emptyList())
-                val samples = state.metrics?.samples ?: emptyList()
-                if (samples.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(samples.first().tsMs)),
-                            color = PilotColors.Muted, fontSize = 12.sp,
-                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
-                        )
-                        Text(
-                            SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(samples.last().tsMs)),
-                            color = PilotColors.Muted, fontSize = 12.sp,
-                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
-                        )
-                    }
+                val periodStart = usage?.periodStartMs
+                val periodEnd = usage?.periodEndMs
+                if (periodStart != null && periodEnd != null && periodEnd > periodStart) {
+                    RowDivider()
+                    UsageBar(
+                        "Period",
+                        "${((periodEnd - nowMs) / 86400_000L).coerceAtLeast(0)} days left",
+                        (nowMs - periodStart).toFloat() / (periodEnd - periodStart),
+                    )
                 }
             }
 
-            // Session
-            Card {
-                SectionTitle("Session")
-                Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+            Eyebrow("Session")
+            Column(Modifier.fillMaxWidth().panel().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 ValueRow("Run started", formatDateTime(machine?.runStartedAtMs))
+                RowDivider()
                 ValueRow(
                     "Elapsed",
                     machine?.runStartedAtMs?.let {
-                        if (machineState == Logic.MachineState.RUNNING) {
-                            Logic.formatDuration((nowMs - it) / 1000)
-                        } else "—"
+                        if (running) Logic.formatDuration((nowMs - it) / 1000) else "—"
                     } ?: "—",
                 )
+                RowDivider()
                 ValueRow(
                     "Auto-pause",
                     machine?.autoSuspendSeconds?.let { "${it / 60} min idle" } ?: "30 min idle",
                 )
+                RowDivider()
                 ValueRow("Updated", formatDateTime(state.lastUpdatedMs.takeIf { it > 0 }))
             }
         }
     }
 }
 
+/** Shared 0-100 scale. Ice = CPU, neutral = memory. */
 @Composable
 fun MetricsChart(samples: List<MetricSample>) {
-    Box(
-        Modifier.fillMaxWidth().height(160.dp)
-            .clip(RoundedCornerShape(14.dp)).background(PilotColors.SurfaceAlt)
-    ) {
-        Canvas(Modifier.fillMaxSize().padding(10.dp)) {
-            val gridColor = PilotColors.Border
+    Box(Modifier.fillMaxWidth().height(150.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
             for (i in 1..3) {
                 val y = size.height * i / 4
-                drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                drawLine(PilotColors.Track, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
             }
             if (samples.size < 2) return@Canvas
             fun line(values: List<Float>, color: Color) {
-                val max = values.maxOrNull()?.takeIf { it > 0 } ?: return
                 val path = Path()
                 values.forEachIndexed { index, value ->
                     val x = size.width * index / (values.size - 1)
-                    val y = size.height - (value / max) * size.height * 0.92f
+                    val y = size.height - (value.coerceIn(0f, 100f) / 100f) * size.height * 0.92f
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
-                drawPath(path, color, style = Stroke(width = 2.5f))
+                drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
             }
-            line(samples.map { it.cpuPct.toFloat() }, PilotColors.Teal)
+            line(samples.map { it.cpuPct.toFloat() }, PilotColors.Ice)
             line(
                 samples.map {
                     if (it.memTotal > 0) it.memUsed.toFloat() / it.memTotal * 100 else 0f
                 },
-                PilotColors.Muted,
+                PilotColors.BarFill,
             )
         }
     }
@@ -563,78 +678,83 @@ fun ContainersScreen(state: PilotState) {
         }
     }
 
-    ScreenScaffold("Containers", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${state.containers.size}", color = PilotColors.Muted,
-                        fontFamily = PilotMono, fontSize = 15.sp,
-                        maxLines = 1, softWrap = false,
-                    )
-                    if (!running) {
-                        StatusPill("Paused", PilotColors.Amber)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                ActionButton(
-                    "Run container", Icons.Filled.Add, filled = true, enabled = running,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    showRun = true
+    ScreenScaffold(
+        "Containers", state,
+        headerAction = {
+            SmallButton("Run", Icons.Rounded.Add, filled = true, enabled = running) {
+                showRun = true
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!running) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(false)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Paused", color = PilotColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            if (state.containers.isEmpty()) {
+                EmptyPanel("No containers")
+            }
             state.containers.forEach { container ->
-                Card {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                container.name, color = PilotColors.Text,
-                                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                container.image, color = PilotColors.Muted, fontSize = 13.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            if (container.ports.isNotBlank()) {
-                                Text(
-                                    container.ports, color = PilotColors.Muted, fontSize = 12.sp,
-                                    fontFamily = PilotMono,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        StatusPill(
-                            container.state.ifBlank { "—" },
-                            if (container.state == "running") PilotColors.Green else PilotColors.Muted,
+                val isRunning = container.state == "running"
+                ItemCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(isRunning)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            container.name, color = PilotColors.Text,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            container.state.ifBlank { "—" }
+                                .replaceFirstChar { it.uppercase() },
+                            color = if (isRunning) PilotColors.Green else PilotColors.Dim,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, softWrap = false,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(container.status, color = PilotColors.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            container.image, color = PilotColors.Muted,
+                            fontSize = 11.5.sp, fontFamily = PilotMono,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (container.ports.isNotBlank()) {
+                            Text(
+                                container.ports, color = PilotColors.Muted,
+                                fontSize = 11.5.sp, fontFamily = PilotMono,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (container.status.isNotBlank()) {
+                            Text(
+                                container.status, color = PilotColors.Muted,
+                                fontSize = 11.5.sp, fontFamily = PilotMono,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (container.state == "running") {
-                            ActionButton("Stop", Icons.Filled.Stop, filled = false, modifier = Modifier.weight(1f)) {
+                        if (isRunning) {
+                            SmallButton("Stop", Icons.Rounded.Stop, modifier = Modifier.weight(1f)) {
                                 execAction("docker stop ${shellQuote(container.name)}", "Stopped")
                             }
-                            ActionButton("Restart", Icons.Filled.RestartAlt, filled = false, modifier = Modifier.weight(1f)) {
+                            SmallButton("Restart", Icons.Rounded.RestartAlt, modifier = Modifier.weight(1f)) {
                                 execAction("docker restart ${shellQuote(container.name)}", "Restarted")
                             }
                         } else {
-                            ActionButton("Start", Icons.Filled.PlayArrow, filled = true, modifier = Modifier.weight(1f)) {
+                            SmallButton("Start", Icons.Rounded.PlayArrow, filled = true, modifier = Modifier.weight(1f)) {
                                 execAction("docker start ${shellQuote(container.name)}", "Started")
                             }
                         }
-                        ActionButton("Remove", Icons.Filled.Delete, filled = false, danger = true, modifier = Modifier.weight(1f)) {
+                        IconBtn(Icons.Rounded.Delete, "Remove", danger = true) {
                             confirmRemove = container
                         }
                     }
@@ -649,10 +769,10 @@ fun ContainersScreen(state: PilotState) {
             containerColor = PilotColors.Surface,
             title = { Text("Run container", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PilotTextField(image, { image = it }, "Image")
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PilotTextField(image, { image = it }, "Image", placeholder = "nginx:alpine")
                     PilotTextField(name, { name = it }, "Name")
-                    PilotTextField(ports, { ports = it }, "Ports")
+                    PilotTextField(ports, { ports = it }, "Ports", placeholder = "8080:80")
                     PilotTextField(env, { env = it }, "Env")
                     PilotTextField(command, { command = it }, "Command")
                 }
@@ -674,7 +794,7 @@ fun ContainersScreen(state: PilotState) {
                         }
                         execAction(cmd, "Running")
                     },
-                ) { Text("Run", color = PilotColors.Teal) }
+                ) { Text("Run", color = PilotColors.Amber) }
             },
             dismissButton = {
                 TextButton(onClick = { showRun = false }) {
@@ -711,84 +831,185 @@ fun TerminalScreen(state: PilotState) {
     var input by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var ctrlArmed by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf<List<String>>(emptyList()) }
+    var historyIndex by remember { mutableIntStateOf(-1) }
     val machine = state.machine
     val running = machine != null && Logic.parseState(
         machine.state, machine.cooldownUntilMs, System.currentTimeMillis()
     ) == Logic.MachineState.RUNNING
 
-    ScreenScaffold("Terminal", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
+    fun runCommand() {
+        val api = state.api() ?: return
+        val id = machine?.id ?: return
+        val cmd = input
+        if (cmd.isBlank() || busy || !running) return
+        busy = true
+        history = history + cmd
+        historyIndex = -1
+        output += "$ $cmd\n"
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { api.exec(id, cmd, 120) }
+                output += result.stdout
+                if (result.stderr.isNotBlank()) output += result.stderr
+                if (result.exitCode != 0) output += "[exit ${result.exitCode}]\n"
+                input = ""
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Logic.cleanError(e)?.let { output += "$it\n" }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    ScreenScaffold(
+        "Terminal", state,
+        headerAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                InfoChip("${machine?.name ?: "personal"} /data")
+                Spacer(Modifier.width(8.dp))
+                SmallButton("Clear", Icons.Rounded.Backspace) { output = "" }
+            }
+        },
+    ) {
+        Column {
+            Box(
+                Modifier.fillMaxWidth().height(360.dp)
+                    .clip(PanelShape)
+                    .background(PilotColors.TermBg)
+                    .border(1.dp, PilotColors.Border, PanelShape)
+                    .padding(12.dp)
+            ) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    item {
+                        Text(
+                            output.ifBlank { "$" },
+                            color = PilotColors.Text,
+                            fontFamily = PilotMono,
+                            fontSize = 12.5.sp,
+                            lineHeight = 20.sp,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // Virtual keys, 5 per row like the preview.
+            val keys: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector?, () -> Unit>> =
+                listOf(
+                    Triple("Esc", null) { input = ""; ctrlArmed = false },
+                    Triple("Tab", null) { input += "  " },
+                    Triple("Ctrl", null) { ctrlArmed = !ctrlArmed },
+                    Triple("Alt", null) { },
+                    Triple("", Icons.Rounded.KeyboardArrowUp) {
+                        if (history.isNotEmpty()) {
+                            historyIndex = if (historyIndex < 0) {
+                                history.lastIndex
+                            } else {
+                                (historyIndex - 1).coerceAtLeast(0)
+                            }
+                            input = history[historyIndex]
+                        }
+                    },
+                    Triple("", Icons.Rounded.KeyboardArrowDown) {
+                        if (historyIndex >= 0) {
+                            historyIndex += 1
+                            input = if (historyIndex > history.lastIndex) {
+                                historyIndex = -1
+                                ""
+                            } else history[historyIndex]
+                        }
+                    },
+                    Triple("", Icons.Rounded.KeyboardArrowLeft) {
+                        if (input.isNotEmpty()) input = input.dropLast(1)
+                    },
+                    Triple("", Icons.Rounded.KeyboardArrowRight) { },
+                    Triple("|", null) { input += "|" },
+                    Triple("/", null) { input += "/" },
+                )
+            keys.chunked(5).forEach { rowKeys ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (machine != null) {
-                        Text(
-                            machine.name, color = PilotColors.Text, fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            softWrap = false, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    StatusPill(
-                        if (running) "Running" else "Paused",
-                        if (running) PilotColors.Green else PilotColors.Amber,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(380.dp)
-                        .clip(RoundedCornerShape(14.dp)).background(Color(0xFF06090B))
-                        .padding(12.dp)
-                ) {
-                    LazyColumn(Modifier.fillMaxSize()) {
-                        item {
-                            Text(
-                                output.ifBlank { "$" },
-                                color = Color(0xFFC9E7DE),
-                                fontFamily = PilotMono,
-                                fontSize = 13.sp,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                PilotTextField(input, { input = it }, "Command")
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton(
-                        if (busy) "Running" else "Run", Icons.Filled.PlayArrow,
-                        filled = true, enabled = running && !busy && input.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        val api = state.api() ?: return@ActionButton
-                        val id = machine?.id ?: return@ActionButton
-                        val cmd = input
-                        busy = true
-                        output += "\n$ $cmd\n"
-                        scope.launch {
-                            try {
-                                val result = withContext(Dispatchers.IO) { api.exec(id, cmd, 120) }
-                                output += result.stdout
-                                if (result.stderr.isNotBlank()) output += result.stderr
-                                if (result.exitCode != 0) output += "[exit ${result.exitCode}]\n"
-                                input = ""
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                Logic.cleanError(e)?.let { output += "$it\n" }
-                            } finally {
-                                busy = false
+                    rowKeys.forEach { (label, icon, action) ->
+                        val armed = label == "Ctrl" && ctrlArmed
+                        Box(
+                            Modifier.weight(1f).height(40.dp)
+                                .clip(ControlShape)
+                                .background(if (armed) PilotColors.Amber else PilotColors.Surface)
+                                .border(
+                                    1.dp,
+                                    if (armed) PilotColors.Amber else PilotColors.Border2,
+                                    ControlShape,
+                                )
+                                .clickable { action() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (icon != null) {
+                                Icon(
+                                    icon, contentDescription = label.ifBlank { "Key" },
+                                    tint = PilotColors.Muted,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            } else {
+                                Text(
+                                    label,
+                                    color = if (armed) PilotColors.AmberInk else PilotColors.Muted,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (armed) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1, softWrap = false,
+                                )
                             }
                         }
                     }
-                    ActionButton("Clear", null, filled = false, modifier = Modifier.weight(1f)) {
-                        output = ""
-                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "$", color = PilotColors.Amber, fontSize = 14.sp,
+                    fontFamily = PilotMono, fontWeight = FontWeight.Bold,
+                )
+                Box(Modifier.weight(1f)) {
+                    PilotTextField(
+                        input,
+                        {
+                            if (ctrlArmed && it.length > input.length) {
+                                val ch = it.last()
+                                ctrlArmed = false
+                                if (ch.lowercaseChar() == 'c') {
+                                    output += "^C\n"
+                                    input = ""
+                                } else {
+                                    input = it
+                                }
+                            } else {
+                                input = it
+                            }
+                        },
+                        "Command",
+                        placeholder = "help",
+                        showLabel = false,
+                    )
+                }
+                ActionButton(
+                    if (busy) "Running" else "Run", Icons.Rounded.Send,
+                    filled = true,
+                    enabled = running && !busy && input.isNotBlank(),
+                ) { runCommand() }
+            }
+            if (!running) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(false)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Paused", color = PilotColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -799,70 +1020,65 @@ fun TerminalScreen(state: PilotState) {
 fun PortsScreen(state: PilotState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var showPublish by remember { mutableStateOf(false) }
     var portText by remember { mutableStateOf("") }
     var nameText by remember { mutableStateOf("") }
     var privateAccess by remember { mutableStateOf(false) }
     val machine = state.machine
 
     ScreenScaffold("Ports", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "${state.ports.size}", color = PilotColors.Muted,
-                        fontFamily = PilotMono, fontSize = 15.sp,
-                        maxLines = 1, softWrap = false,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                ActionButton(
-                    "Publish port", Icons.Filled.Add, filled = true,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    showPublish = true
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.ports.isEmpty()) {
+                EmptyPanel("No ports open")
             }
             state.ports.forEach { port ->
-                Card {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
+                ItemCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(true)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            ":${port.port}", color = PilotColors.Text,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            fontFamily = PilotMono,
+                            maxLines = 1, softWrap = false,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        InfoChip(port.protocol.uppercase())
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Open", color = PilotColors.Green,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (port.name.isNotBlank()) {
                             Text(
-                                port.name.ifBlank { "Port ${port.port}" },
-                                color = PilotColors.Text, fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                port.name, color = PilotColors.Muted,
+                                fontSize = 11.5.sp, fontFamily = PilotMono,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                "${port.port} · ${port.access}",
-                                color = PilotColors.Muted, fontSize = 13.sp,
-                                maxLines = 1, softWrap = false,
-                            )
                         }
-                        StatusPill(port.protocol.uppercase(), PilotColors.Teal)
+                        Text(
+                            port.access, color = PilotColors.Muted,
+                            fontSize = 11.5.sp, fontFamily = PilotMono,
+                            maxLines = 1, softWrap = false,
+                        )
                     }
                     if (port.url.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            port.url, color = PilotColors.Teal, fontSize = 13.sp,
+                            port.url, color = PilotColors.Ice, fontSize = 11.5.sp,
                             fontFamily = PilotMono,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton("Copy", Icons.Filled.ContentCopy, filled = false, modifier = Modifier.weight(1f)) {
+                        SmallButton("Copy address", Icons.Rounded.ContentCopy, modifier = Modifier.weight(1f)) {
                             copyText(context, "Port URL", port.url)
                         }
-                        ActionButton("Open", Icons.Filled.OpenInNew, filled = false, modifier = Modifier.weight(1f)) {
+                        IconBtn(Icons.Rounded.OpenInNew, "Open") {
                             try {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(port.url)))
                             } catch (e: Exception) {
@@ -870,9 +1086,9 @@ fun PortsScreen(state: PilotState) {
                                 toast(context, "No browser")
                             }
                         }
-                        ActionButton("Remove", Icons.Filled.Delete, filled = false, danger = true, modifier = Modifier.weight(1f)) {
-                            val api = state.api() ?: return@ActionButton
-                            val id = machine?.id ?: return@ActionButton
+                        IconBtn(Icons.Rounded.Delete, "Close port", danger = true) {
+                            val api = state.api() ?: return@IconBtn
+                            val id = machine?.id ?: return@IconBtn
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) { api.unpublishPort(id, port.port) }
@@ -886,51 +1102,51 @@ fun PortsScreen(state: PilotState) {
                     }
                 }
             }
-        }
-    }
 
-    if (showPublish) {
-        AlertDialog(
-            onDismissRequest = { showPublish = false },
-            containerColor = PilotColors.Surface,
-            title = { Text("Publish port", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PilotTextField(portText, { portText = it.filter { c -> c.isDigit() } }, "Port", keyboardType = KeyboardType.Number)
-                    PilotTextField(nameText, { nameText = it }, "Name")
-                    ToggleRow("Private", privateAccess) { privateAccess = it }
+            Spacer(Modifier.height(12.dp))
+            Card {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        PilotTextField(
+                            portText,
+                            { portText = it.filter { c -> c.isDigit() } },
+                            "Port",
+                            keyboardType = KeyboardType.Number,
+                            placeholder = "8080",
+                        )
+                    }
+                    Box(Modifier.weight(1f)) {
+                        PilotTextField(nameText, { nameText = it }, "Label", placeholder = "web")
+                    }
                 }
-            },
-            confirmButton = {
-                TextButton(
+                ToggleRow("Private", privateAccess) { privateAccess = it }
+                Spacer(Modifier.height(8.dp))
+                ActionButton(
+                    "Expose", Icons.Rounded.Hub, filled = true,
                     enabled = portText.toIntOrNull() in 1024..65535,
-                    onClick = {
-                        showPublish = false
-                        val api = state.api() ?: return@TextButton
-                        val id = machine?.id ?: return@TextButton
-                        val port = portText.toInt()
-                        scope.launch {
-                            try {
-                                val published = withContext(Dispatchers.IO) {
-                                    api.publishPort(id, port, nameText.trim(), privateAccess)
-                                }
-                                if (published.url.isNotBlank()) {
-                                    copyText(context, "Port URL", published.url)
-                                }
-                                state.refresh(Screen.Ports)
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                toast(context, Logic.cleanError(e) ?: "Failed")
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val api = state.api() ?: return@ActionButton
+                    val id = machine?.id ?: return@ActionButton
+                    val port = portText.toInt()
+                    scope.launch {
+                        try {
+                            val published = withContext(Dispatchers.IO) {
+                                api.publishPort(id, port, nameText.trim(), privateAccess)
                             }
+                            if (published.url.isNotBlank()) {
+                                copyText(context, "Port URL", published.url)
+                            }
+                            portText = ""
+                            nameText = ""
+                            state.refresh(Screen.Ports)
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            toast(context, Logic.cleanError(e) ?: "Failed")
                         }
-                    },
-                ) { Text("Publish", color = PilotColors.Teal) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPublish = false }) {
-                    Text("Cancel", color = PilotColors.Muted)
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 }

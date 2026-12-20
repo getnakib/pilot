@@ -1,9 +1,11 @@
 # Pilot
 
 Native Android companion for an InstaBox machine. Kotlin + Jetpack Compose,
-no WebView. Dark dashboard: machine state and runtime ring, CPU / Memory /
-Disk / Egress gauge tiles, usage bars, metrics chart, containers, terminal,
-ports, files, processes, logs, snapshots, activity, settings.
+no WebView. v1.0 "Night Rack": graphite dark, amber = alive/power, cool
+blue = instrument readings, giant mono cap countdown, touchable server
+rack figure, dock + More sheet, Material Symbols Rounded icons.
+Screens: overview, containers, terminal, ports, files, processes, logs,
+snapshots, activity, settings.
 
 - Instant UI from local cache, realtime background refresh, swipe down to reload.
 - No loading wheel, no visible refresh indicator: data updates in place.

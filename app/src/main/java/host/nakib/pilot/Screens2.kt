@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,16 +21,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Webhook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,7 +76,7 @@ fun FilesScreen(state: PilotState) {
     val scope = rememberCoroutineScope()
     var path by remember { mutableStateOf("/data") }
     var entries by remember { mutableStateOf<List<FileEntryInfo>>(emptyList()) }
-    var reloadTick by remember { mutableStateOf(0) }
+    var reloadTick by remember { mutableIntStateOf(0) }
     var previewName by remember { mutableStateOf<String?>(null) }
     var previewText by remember { mutableStateOf("") }
     var previewBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
@@ -89,8 +97,7 @@ fun FilesScreen(state: PilotState) {
         if (!running) return
         scope.launch {
             try {
-                val list = withContext(Dispatchers.IO) { api.listFiles(id, path) }
-                entries = list
+                entries = withContext(Dispatchers.IO) { api.listFiles(id, path) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 toast(context, Logic.cleanError(e) ?: "Failed")
@@ -173,126 +180,151 @@ fun FilesScreen(state: PilotState) {
         }
     }
 
-    ScreenScaffold("Files", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
+    fun openEntry(entry: FileEntryInfo) {
+        if (entry.type == "dir") {
+            path = if (path == "/") "/${entry.name}" else "$path/${entry.name}"
+            return
+        }
+        val api = state.api() ?: return
+        val id = machine?.id ?: return
+        scope.launch {
+            try {
+                val isImage = entry.name.lowercase().let {
+                    it.endsWith(".png") || it.endsWith(".jpg") ||
+                        it.endsWith(".jpeg") || it.endsWith(".webp") ||
+                        it.endsWith(".gif")
+                }
+                if (isImage && entry.size < 8 * 1024 * 1024) {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        val temp = File(context.cacheDir, "pilot-preview")
+                        api.downloadFile(id, "$path/${entry.name}", temp)
+                        val bmp = BitmapFactory.decodeFile(temp.absolutePath)
+                        temp.delete()
+                        bmp
+                    }
+                    previewBitmap = bitmap?.asImageBitmap()
+                    previewText = if (bitmap == null) "Binary" else ""
+                } else {
+                    val (content, binary) = withContext(Dispatchers.IO) {
+                        api.readTextFile(id, "$path/${entry.name}")
+                    }
+                    previewBitmap = null
+                    previewText = if (binary) "Binary" else content
+                }
+                previewName = entry.name
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                toast(context, Logic.cleanError(e) ?: "Failed")
+            }
+        }
+    }
+
+    ScreenScaffold(
+        "Files", state,
+        headerAction = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("New folder", Icons.Rounded.CreateNewFolder, enabled = running) {
+                    newFolderOpen = true
+                }
+                SmallButton("Upload", Icons.Rounded.Upload, enabled = running) {
+                    uploadLauncher.launch(arrayOf("*/*"))
+                }
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Breadcrumb: / data / projects
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val parts = path.split("/").filter { it.isNotBlank() }
+                Text(
+                    "/", color = PilotColors.Amber, fontSize = 12.5.sp,
+                    fontFamily = PilotMono, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { path = "/data" }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                )
+                var acc = ""
+                parts.forEach { part ->
+                    acc += "/$part"
+                    val target = acc
+                    Text("/", color = PilotColors.Muted, fontSize = 12.5.sp, fontFamily = PilotMono)
+                    Text(
+                        part, color = PilotColors.Amber, fontSize = 12.5.sp,
+                        fontFamily = PilotMono, fontWeight = FontWeight.Bold,
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.clickable { path = target }
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                StatusDot(running)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (running) "Running" else "Paused",
+                    color = PilotColors.Muted, fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                )
+            }
+            if (path != "/data" && path != "/") {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().panel()
+                        .clickable(enabled = running) {
+                            path = path.substringBeforeLast("/").ifBlank { "/" }
+                        }
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (path != "/data" && path != "/") {
-                        Icon(
-                            Icons.Filled.ArrowBack, contentDescription = "Back",
-                            tint = PilotColors.Teal,
-                            modifier = Modifier.size(24.dp).clickable {
-                                path = path.substringBeforeLast("/").ifBlank { "/" }
-                            },
-                        )
-                        Spacer(Modifier.width(10.dp))
-                    }
-                    Text(
-                        path, color = PilotColors.Text, fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold, fontFamily = PilotMono,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    Icon(
+                        Icons.Rounded.FolderOpen, contentDescription = "Up",
+                        tint = PilotColors.Muted, modifier = Modifier.size(22.dp),
                     )
-                    StatusPill(
-                        if (running) "Running" else "Paused",
-                        if (running) PilotColors.Green else PilotColors.Amber,
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("Upload", Icons.Filled.Upload, filled = true, enabled = running, modifier = Modifier.weight(1f)) {
-                        uploadLauncher.launch(arrayOf("*/*"))
-                    }
-                    ActionButton("New folder", Icons.Filled.Folder, filled = false, enabled = running, modifier = Modifier.weight(1f)) {
-                        newFolderOpen = true
-                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("..", color = PilotColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            if (!running) {
-                Card { StatusPill("Paused", PilotColors.Amber) }
+            if (entries.isEmpty() && running) {
+                EmptyPanel("No files")
             }
             entries.forEach { entry ->
-                Card {
+                Column(Modifier.fillMaxWidth().panel().padding(12.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable(enabled = running) {
-                            if (entry.type == "dir") {
-                                path = if (path == "/") "/${entry.name}" else "$path/${entry.name}"
-                            } else {
-                                val api = state.api() ?: return@clickable
-                                val id = machine?.id ?: return@clickable
-                                scope.launch {
-                                    try {
-                                        val isImage = entry.name.lowercase().let {
-                                            it.endsWith(".png") || it.endsWith(".jpg") ||
-                                                it.endsWith(".jpeg") || it.endsWith(".webp") ||
-                                                it.endsWith(".gif")
-                                        }
-                                        if (isImage && entry.size < 8 * 1024 * 1024) {
-                                            val bitmap = withContext(Dispatchers.IO) {
-                                                val temp = File(context.cacheDir, "pilot-preview")
-                                                api.downloadFile(id, "$path/${entry.name}", temp)
-                                                val bmp = BitmapFactory.decodeFile(temp.absolutePath)
-                                                temp.delete()
-                                                bmp
-                                            }
-                                            previewBitmap = bitmap?.asImageBitmap()
-                                            previewText = if (bitmap == null) "Binary" else ""
-                                        } else {
-                                            val (content, binary) = withContext(Dispatchers.IO) {
-                                                api.readTextFile(id, "$path/${entry.name}")
-                                            }
-                                            previewBitmap = null
-                                            previewText = if (binary) "Binary" else content
-                                        }
-                                        previewName = entry.name
-                                    } catch (e: Exception) {
-                                        if (e is CancellationException) throw e
-                                        toast(context, Logic.cleanError(e) ?: "Failed")
-                                    }
-                                }
-                            }
-                        },
+                        Modifier.fillMaxWidth().clickable(enabled = running) { openEntry(entry) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (entry.type == "dir") Icons.Filled.Folder
-                            else Icons.Filled.InsertDriveFile,
+                            if (entry.type == "dir") Icons.Rounded.FolderOpen
+                            else Icons.Rounded.InsertDriveFile,
                             contentDescription = entry.name,
-                            tint = if (entry.type == "dir") PilotColors.Teal else PilotColors.Muted,
-                            modifier = Modifier.size(26.dp),
+                            tint = PilotColors.Muted,
+                            modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                entry.name, color = PilotColors.Text, fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                if (entry.type == "dir") formatDateTime(entry.modTimeMs)
-                                else "${Logic.formatBytes(entry.size)} · ${formatDateTime(entry.modTimeMs)}",
-                                color = PilotColors.Muted, fontSize = 12.sp,
-                                maxLines = 1, softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            entry.name, color = PilotColors.Text, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            if (entry.type == "dir") formatDateTime(entry.modTimeMs)
+                            else Logic.formatBytes(entry.size),
+                            color = PilotColors.Dim, fontSize = 11.sp,
+                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
+                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (entry.type != "dir") {
-                            ActionButton("Download", Icons.Filled.Download, filled = false, enabled = running, modifier = Modifier.weight(1f)) {
+                            SmallButton("Download", Icons.Rounded.Download, enabled = running, modifier = Modifier.weight(1f)) {
                                 downloadTarget = entry
                                 downloadLauncher.launch(entry.name)
                             }
                         }
-                        ActionButton("Rename", Icons.Filled.Edit, filled = false, enabled = running, modifier = Modifier.weight(1f)) {
+                        SmallButton("Rename", Icons.Rounded.Edit, enabled = running, modifier = Modifier.weight(1f)) {
                             renameTarget = entry
                             renameText = entry.name
                         }
-                        ActionButton("Delete", Icons.Filled.Delete, filled = false, danger = true, enabled = running, modifier = Modifier.weight(1f)) {
+                        IconBtn(Icons.Rounded.Delete, "Delete", danger = true, enabled = running) {
                             deleteTarget = entry
                         }
                     }
@@ -327,7 +359,7 @@ fun FilesScreen(state: PilotState) {
             },
             confirmButton = {
                 TextButton(onClick = { previewName = null }) {
-                    Text("Close", color = PilotColors.Teal)
+                    Text("Close", color = PilotColors.Amber)
                 }
             },
         )
@@ -350,7 +382,7 @@ fun FilesScreen(state: PilotState) {
                             "Renamed",
                         )
                     },
-                ) { Text("Rename", color = PilotColors.Teal) }
+                ) { Text("Rename", color = PilotColors.Amber) }
             },
             dismissButton = {
                 TextButton(onClick = { renameTarget = null }) {
@@ -397,7 +429,7 @@ fun FilesScreen(state: PilotState) {
                         )
                         newFolderText = ""
                     },
-                ) { Text("Create", color = PilotColors.Teal) }
+                ) { Text("Create", color = PilotColors.Amber) }
             },
             dismissButton = {
                 TextButton(onClick = { newFolderOpen = false }) {
@@ -431,63 +463,108 @@ fun ProcessesScreen(state: PilotState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
+    var sortByCpu by remember { mutableStateOf(true) }
     var killTarget by remember { mutableStateOf<ProcessInfo?>(null) }
     val machine = state.machine
     val running = machine != null && Logic.parseState(
         machine.state, machine.cooldownUntilMs, System.currentTimeMillis()
     ) == Logic.MachineState.RUNNING
-    val filtered = state.processes.filter {
-        search.isBlank() || it.command.contains(search, ignoreCase = true) ||
-            it.pid.toString() == search.trim()
-    }
+    val filtered = state.processes
+        .filter {
+            search.isBlank() || it.command.contains(search, ignoreCase = true) ||
+                it.pid.toString() == search.trim()
+        }
+        .sortedByDescending { if (sortByCpu) it.cpuPercent else it.memPercent }
 
     ScreenScaffold("Processes", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PilotTextField(
+                search, { search = it }, "Search",
+                placeholder = "Filter", showLabel = false,
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Pid", color = PilotColors.Dim, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp),
+                )
+                Text(
+                    "Command", color = PilotColors.Dim, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "CPU %",
+                    color = if (sortByCpu) PilotColors.Amber else PilotColors.Dim,
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, softWrap = false,
+                    modifier = Modifier.width(60.dp)
+                        .clickable { sortByCpu = true }
+                        .padding(vertical = 8.dp),
+                )
+                Text(
+                    "Memory",
+                    color = if (!sortByCpu) PilotColors.Amber else PilotColors.Dim,
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, softWrap = false,
+                    modifier = Modifier.width(70.dp)
+                        .clickable { sortByCpu = false }
+                        .padding(vertical = 8.dp),
+                )
+                Spacer(Modifier.width(38.dp))
+            }
+            if (!running) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusDot(false)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Paused", color = PilotColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (filtered.isEmpty() && running) {
+                EmptyPanel("No processes")
+            }
+            filtered.take(100).forEach { process ->
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    Modifier.fillMaxWidth().panel().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "${state.processes.size}", color = PilotColors.Muted,
-                        fontFamily = PilotMono, fontSize = 15.sp,
+                        "${process.pid}", color = PilotColors.Dim,
+                        fontFamily = PilotMono, fontSize = 12.5.sp,
                         maxLines = 1, softWrap = false,
+                        modifier = Modifier.width(52.dp),
                     )
-                    if (!running) {
-                        StatusPill("Paused", PilotColors.Amber)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                PilotTextField(search, { search = it }, "Search")
-            }
-            filtered.take(100).forEach { process ->
-                Card {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            "${process.pid}", color = PilotColors.Teal,
-                            fontFamily = PilotMono, fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            "CPU %.1f%% · MEM %.1f%%".format(process.cpuPercent, process.memPercent),
-                            color = PilotColors.Muted, fontSize = 13.sp,
-                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
                     Text(
-                        process.command, color = PilotColors.Text, fontSize = 13.sp,
-                        fontFamily = PilotMono,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        process.command, color = PilotColors.Text,
+                        fontFamily = PilotMono, fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.height(10.dp))
-                    ActionButton("Kill", Icons.Filled.Delete, filled = false, danger = true, enabled = running, modifier = Modifier.fillMaxWidth()) {
-                        killTarget = process
+                    Text(
+                        "%.1f".format(process.cpuPercent), color = PilotColors.Text,
+                        fontFamily = PilotMono, fontSize = 12.5.sp,
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.width(60.dp),
+                    )
+                    Text(
+                        "%.1f%%".format(process.memPercent), color = PilotColors.Text,
+                        fontFamily = PilotMono, fontSize = 12.5.sp,
+                        maxLines = 1, softWrap = false,
+                        modifier = Modifier.width(70.dp),
+                    )
+                    Box(
+                        Modifier.size(36.dp)
+                            .clip(ControlShape)
+                            .border(1.dp, PilotColors.Border2, ControlShape)
+                            .clickable(enabled = running) { killTarget = process },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Close, contentDescription = "Kill",
+                            tint = PilotColors.Dim, modifier = Modifier.size(16.dp),
+                        )
                     }
                 }
             }
@@ -543,7 +620,8 @@ fun LogsScreen(state: PilotState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var search by remember { mutableStateOf("") }
-    var liveTail by remember { mutableStateOf(false) }
+    var liveTail by remember { mutableStateOf(true) }
+    var level by remember { mutableStateOf("ALL") }
     var containerMode by remember { mutableStateOf(false) }
     var containerName by remember { mutableStateOf("") }
     var containerLog by remember { mutableStateOf("") }
@@ -573,7 +651,6 @@ fun LogsScreen(state: PilotState) {
                     }
                 }
             } else if (!containerMode) {
-                // Poll already fetches logs every 3s; coalesce, no extra call.
                 state.poll(Screen.Logs)
             }
             delay(3_000)
@@ -581,77 +658,101 @@ fun LogsScreen(state: PilotState) {
     }
 
     val rawLog = if (containerMode) containerLog else state.consoleLog
-    val shownLog = if (search.isBlank()) rawLog else {
-        rawLog.lines().filter { it.contains(search, ignoreCase = true) }.joinToString("\n")
+    val shownLines = rawLog.lines().filter { line ->
+        (search.isBlank() || line.contains(search, ignoreCase = true)) &&
+            (level == "ALL" || line.contains(level, ignoreCase = true))
     }
 
-    ScreenScaffold("Logs", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ScreenScaffold(
+        "Logs", state,
+        headerAction = {
+            SmallButton(if (liveTail) "Pause" else "Resume", null) {
+                liveTail = !liveTail
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PilotTextField(
+                search, { search = it }, "Filter",
+                placeholder = "Filter", showLabel = false,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("ALL" to "All", "INFO" to "Info", "WARN" to "Warn", "ERROR" to "Error")
+                    .forEach { (value, label) ->
+                        Chip(label, level == value) { level = value }
+                    }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Machine", !containerMode, Modifier.weight(1f)) { containerMode = false }
+                Chip("Container", containerMode, Modifier.weight(1f)) { containerMode = true }
+            }
+            if (containerMode) {
+                PilotTextField(containerName, { containerName = it }, "Container name")
+                ActionButton(
+                    "Load logs", null, filled = true,
+                    enabled = running && containerName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Chip("Machine", !containerMode, Modifier.weight(1f)) { containerMode = false }
-                    Chip("Container", containerMode, Modifier.weight(1f)) { containerMode = true }
-                }
-                if (containerMode) {
-                    Spacer(Modifier.height(12.dp))
-                    PilotTextField(containerName, { containerName = it }, "Container name")
-                    Spacer(Modifier.height(10.dp))
-                    ActionButton("Load logs", Icons.Filled.Search, filled = true, enabled = running && containerName.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                        val api = state.api() ?: return@ActionButton
-                        val id = machine?.id ?: return@ActionButton
-                        scope.launch {
-                            try {
-                                val result = withContext(Dispatchers.IO) {
-                                    api.exec(
-                                        id,
-                                        "docker logs --tail 200 ${shellQuote(containerName.trim())} 2>&1",
-                                        30,
-                                    )
-                                }
-                                containerLog = result.stdout + result.stderr
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                toast(context, Logic.cleanError(e) ?: "Failed")
+                    val api = state.api() ?: return@ActionButton
+                    val id = machine?.id ?: return@ActionButton
+                    scope.launch {
+                        try {
+                            val result = withContext(Dispatchers.IO) {
+                                api.exec(
+                                    id,
+                                    "docker logs --tail 200 ${shellQuote(containerName.trim())} 2>&1",
+                                    30,
+                                )
                             }
+                            containerLog = result.stdout + result.stderr
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            toast(context, Logic.cleanError(e) ?: "Failed")
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                PilotTextField(search, { search = it }, "Search")
-                ToggleRow("Live tail", liveTail) { liveTail = it }
             }
-            Card {
-                SectionTitle(if (containerMode) "Container log" else "Machine log")
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(420.dp)
-                        .clip(RoundedCornerShape(14.dp)).background(Color(0xFF06090B))
-                        .padding(12.dp)
-                ) {
-                    LazyColumn(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxWidth().height(420.dp)
+                    .clip(PanelShape)
+                    .background(PilotColors.TermBg)
+                    .border(1.dp, PilotColors.Border, PanelShape)
+                    .padding(12.dp)
+            ) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    if (shownLines.isEmpty()) {
                         item {
                             Text(
-                                shownLog.ifBlank { "—" },
-                                color = Color(0xFFC9E7DE),
-                                fontFamily = PilotMono, fontSize = 12.sp,
+                                "No lines", color = PilotColors.Dim,
+                                fontFamily = PilotMono, fontSize = 11.5.sp,
                             )
                         }
+                    }
+                    items(shownLines.size) { index ->
+                        val line = shownLines[index]
+                        val color = when {
+                            line.contains("ERROR", ignoreCase = true) -> PilotColors.Red
+                            line.contains("WARN", ignoreCase = true) -> PilotColors.Amber
+                            line.contains("INFO", ignoreCase = true) -> PilotColors.Ice
+                            else -> PilotColors.Text
+                        }
+                        Text(
+                            line, color = color,
+                            fontFamily = PilotMono, fontSize = 11.5.sp,
+                            lineHeight = 20.sp,
+                        )
                     }
                 }
             }
             if (!containerMode && state.operationLines.isNotEmpty()) {
-                Card {
-                    SectionTitle("Operations")
-                    Spacer(Modifier.height(8.dp))
+                Eyebrow("Operations")
+                Column(Modifier.fillMaxWidth().panel().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     state.operationLines.reversed().forEach { line ->
                         Text(
-                            line, color = PilotColors.Muted, fontSize = 13.sp,
+                            line, color = PilotColors.Muted, fontSize = 12.5.sp,
                             fontFamily = PilotMono, maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(vertical = 3.dp),
+                            modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
                 }
@@ -665,74 +766,75 @@ fun SnapshotsScreen(state: PilotState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var createOpen by remember { mutableStateOf(false) }
-    var nameText by remember { mutableStateOf("") }
+    var createName by remember { mutableStateOf("") }
     var restoreTarget by remember { mutableStateOf<SnapshotInfo?>(null) }
     var deleteTarget by remember { mutableStateOf<SnapshotInfo?>(null) }
+    val usage = state.usage
     val machine = state.machine
 
-    ScreenScaffold("Snapshots", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        state.usage?.let { "${it.snapshots} / ${it.maxSnapshots}" }
-                            ?: "${state.snapshots.size}",
-                        color = PilotColors.Muted,
-                        fontFamily = PilotMono, fontSize = 15.sp,
-                        maxLines = 1, softWrap = false,
-                    )
+    ScreenScaffold(
+        "Snapshots", state,
+        headerAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (usage != null) {
+                    InfoChip("${usage.snapshots}/${usage.maxSnapshots}")
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.height(12.dp))
-                ActionButton(
-                    "Save snapshot", Icons.Filled.Download, filled = true,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                SmallButton("Create", Icons.Rounded.Add, filled = true) {
                     createOpen = true
                 }
             }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.snapshots.isEmpty()) {
+                EmptyPanel("No snapshots")
+            }
             state.snapshots.forEach { snapshot ->
-                Card {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                snapshot.name, color = PilotColors.Text, fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                formatDateTime(snapshot.createdAtMs) +
-                                    (snapshot.dataSizeBytes?.let { " · ${Logic.formatBytes(it)}" } ?: ""),
-                                color = PilotColors.Muted, fontSize = 13.sp,
-                                maxLines = 1, softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        StatusPill(
-                            snapshot.status,
-                            when (snapshot.status) {
-                                "ready" -> PilotColors.Green
-                                "pending" -> PilotColors.Amber
-                                else -> PilotColors.Red
-                            },
+                val statusColor = when (snapshot.status.lowercase()) {
+                    "ready", "completed", "complete" -> PilotColors.Green
+                    "pending", "creating", "in_progress" -> PilotColors.Amber
+                    else -> PilotColors.Red
+                }
+                ItemCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            snapshot.name, color = PilotColors.Text,
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            Logic.formatBytes(snapshot.dataSizeBytes ?: 0L),
+                            color = PilotColors.Green, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = PilotMono,
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            formatDateTime(snapshot.createdAtMs),
+                            color = PilotColors.Muted, fontSize = 11.5.sp,
+                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
+                        )
+                        Text(
+                            snapshot.status.replaceFirstChar { it.uppercase() },
+                            color = statusColor, fontSize = 11.5.sp,
+                            fontFamily = PilotMono, fontWeight = FontWeight.Bold,
+                            maxLines = 1, softWrap = false,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton(
-                            "Restore", Icons.Filled.Download, filled = false,
-                            enabled = snapshot.status == "ready",
+                        SmallButton(
+                            "Restore", Icons.Rounded.SettingsBackupRestore,
+                            enabled = statusColor == PilotColors.Green,
                             modifier = Modifier.weight(1f),
                         ) { restoreTarget = snapshot }
-                        ActionButton("Delete", Icons.Filled.Delete, filled = false, danger = true, modifier = Modifier.weight(1f)) {
+                        IconBtn(Icons.Rounded.Delete, "Delete snapshot", danger = true) {
                             deleteTarget = snapshot
                         }
                     }
@@ -745,22 +847,22 @@ fun SnapshotsScreen(state: PilotState) {
         AlertDialog(
             onDismissRequest = { createOpen = false },
             containerColor = PilotColors.Surface,
-            title = { Text("Save snapshot", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            text = { PilotTextField(nameText, { nameText = it }, "Name") },
+            title = { Text("Create snapshot", color = PilotColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = { PilotTextField(createName, { createName = it }, "Name") },
             confirmButton = {
+                val valid = createName.trim().matches(Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"))
                 TextButton(
-                    enabled = nameText.trim().matches(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")),
+                    enabled = valid,
                     onClick = {
                         createOpen = false
                         val api = state.api() ?: return@TextButton
                         val id = machine?.id ?: return@TextButton
+                        val name = createName.trim()
+                        createName = ""
                         scope.launch {
                             try {
-                                withContext(Dispatchers.IO) {
-                                    api.createSnapshot(id, nameText.trim())
-                                }
-                                toast(context, "Saving")
-                                nameText = ""
+                                withContext(Dispatchers.IO) { api.createSnapshot(id, name) }
+                                toast(context, "Created")
                                 state.refresh(Screen.Snapshots)
                             } catch (e: Exception) {
                                 if (e is CancellationException) throw e
@@ -768,7 +870,7 @@ fun SnapshotsScreen(state: PilotState) {
                             }
                         }
                     },
-                ) { Text("Save", color = PilotColors.Teal) }
+                ) { Text("Create", color = PilotColors.Amber) }
             },
             dismissButton = {
                 TextButton(onClick = { createOpen = false }) {
@@ -793,14 +895,14 @@ fun SnapshotsScreen(state: PilotState) {
                             withContext(Dispatchers.IO) {
                                 api.restoreSnapshot(id, snapshot.id)
                             }
-                            state.store.addActivity("Restore · ${snapshot.name}")
+                            toast(context, "Restoring")
                             state.refresh(Screen.Snapshots)
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
                             toast(context, Logic.cleanError(e) ?: "Failed")
                         }
                     }
-                }) { Text("Restore", color = PilotColors.Red) }
+                }) { Text("Restore", color = PilotColors.Amber) }
             },
             dismissButton = {
                 TextButton(onClick = { restoreTarget = null }) {
@@ -821,7 +923,10 @@ fun SnapshotsScreen(state: PilotState) {
                     val api = state.api() ?: return@TextButton
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) { api.deleteSnapshot(snapshot.id) }
+                            withContext(Dispatchers.IO) {
+                                api.deleteSnapshot(snapshot.id)
+                            }
+                            toast(context, "Deleted")
                             state.refresh(Screen.Snapshots)
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -843,34 +948,79 @@ fun SnapshotsScreen(state: PilotState) {
 fun ActivityScreen(state: PilotState) {
     val store = state.store
     ScreenScaffold("Activity", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card {
-                SectionTitle("Protection")
-                Spacer(Modifier.height(8.dp))
+        Column {
+            Eyebrow("Protection")
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth().panel().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 ValueRow("Cycles", "${store.protectionCycles}")
-                ValueRow("Last cycle", formatDateTime(store.protectionLastCycleMs.takeIf { it > 0 }))
-                ValueRow("Status", if (store.protectionFailed) "Failed" else "OK")
+                RowDivider()
+                ValueRow(
+                    "Last cycle",
+                    if (store.protectionLastCycleMs > 0) formatDateTime(store.protectionLastCycleMs) else "—",
+                )
+                RowDivider()
+                ValueRow(
+                    "Status",
+                    when {
+                        store.protectionFailed -> "Failed"
+                        store.protectionOn -> "On, ${store.protectionThresholdMin} min"
+                        else -> "Off"
+                    },
+                )
             }
-            Card {
-                val items = store.activity()
-                if (items.isEmpty()) {
-                    Text("—", color = PilotColors.Muted, fontSize = 14.sp)
-                }
-                items.forEach { (time, text) ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text, color = PilotColors.Text, fontSize = 14.sp,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            formatDateTime(time), color = PilotColors.Muted, fontSize = 12.sp,
-                            fontFamily = PilotMono, maxLines = 1, softWrap = false,
-                        )
+            Spacer(Modifier.height(20.dp))
+            Eyebrow("Events")
+            Spacer(Modifier.height(8.dp))
+            val events = store.activity()
+            if (events.isEmpty()) {
+                EmptyPanel("No activity")
+            } else {
+                Box(Modifier.fillMaxWidth()) {
+                    Box(
+                        Modifier.padding(start = 6.dp)
+                            .width(1.dp)
+                            .height((events.size * 62).dp)
+                            .background(PilotColors.Border2)
+                    )
+                    Column {
+                        events.forEachIndexed { index, (atMs, text) ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                Box(
+                                    Modifier.padding(top = 4.dp).size(9.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(
+                                            if (index < 2) PilotColors.Amber
+                                            else PilotColors.Bg
+                                        )
+                                        .border(
+                                            2.dp,
+                                            if (index < 2) PilotColors.Amber
+                                            else PilotColors.Dim,
+                                            androidx.compose.foundation.shape.CircleShape,
+                                        )
+                                )
+                                Spacer(Modifier.width(14.dp))
+                                Column {
+                                    Text(
+                                        text, color = PilotColors.Text,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        formatDateTime(atMs),
+                                        color = PilotColors.Muted, fontSize = 11.5.sp,
+                                        fontFamily = PilotMono,
+                                        maxLines = 1, softWrap = false,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -878,384 +1028,510 @@ fun ActivityScreen(state: PilotState) {
     }
 }
 
+private fun minutesToTime(minutes: Int): String {
+    val m = ((minutes % 1440) + 1440) % 1440
+    return "%02d:%02d".format(m / 60, m % 60)
+}
+
+private fun parseTimeMinutes(value: String): Int? {
+    val match = Regex("^(\\d{1,2}):(\\d{2})$").matchEntire(value.trim()) ?: return null
+    val h = match.groupValues[1].toInt()
+    val min = match.groupValues[2].toInt()
+    if (h !in 0..23 || min !in 0..59) return null
+    return h * 60 + min
+}
+
 @Composable
-fun SettingsScreen(state: PilotState, onKeySaved: () -> Unit) {
+fun SettingsScreen(state: PilotState) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = state.store
+    val machine = state.machine
     var keyText by remember { mutableStateOf("") }
     var protectionOn by remember { mutableStateOf(store.protectionOn) }
-    var threshold by remember { mutableStateOf(store.protectionThresholdMin) }
+    var threshold by remember { mutableIntStateOf(store.protectionThresholdMin) }
     var alertsOn by remember { mutableStateOf(store.alertsOn) }
-    var alertPaused by remember { mutableStateOf(store.alertPaused) }
-    var alertAwake by remember { mutableStateOf(store.alertAwake) }
-    var alertCooldown by remember { mutableStateOf(store.alertCooldown) }
-    var alertDisk by remember { mutableStateOf(store.alertDisk) }
-    var alertEgress by remember { mutableStateOf(store.alertEgress) }
-    var alertContainer by remember { mutableStateOf(store.alertContainer) }
     var scheduleOn by remember { mutableStateOf(store.scheduleOn) }
+    var scheduleStart by remember { mutableStateOf(minutesToTime(store.scheduleStartMin)) }
+    var scheduleEnd by remember { mutableStateOf(minutesToTime(store.scheduleEndMin)) }
+    var scheduleDays by remember { mutableStateOf(store.scheduleDays) }
     var pauseAtEnd by remember { mutableStateOf(store.schedulePauseAtEnd) }
-    var startText by remember { mutableStateOf(minutesToTime(store.scheduleStartMin)) }
-    var endText by remember { mutableStateOf(minutesToTime(store.scheduleEndMin)) }
-    var days by remember { mutableStateOf(store.scheduleDays) }
     var guardOn by remember { mutableStateOf(store.guardOn) }
     var telegramOn by remember { mutableStateOf(store.telegramOn) }
+    var telegramToken by remember { mutableStateOf("") }
+    var telegramChat by remember { mutableStateOf("") }
     var webhookOn by remember { mutableStateOf(store.webhookOn) }
-    var telegramTokenText by remember { mutableStateOf("") }
-    var telegramChatText by remember { mutableStateOf("") }
-    var webhookText by remember { mutableStateOf("") }
-    var channelError by remember { mutableStateOf<String?>(null) }
-    var channelsSavedTick by remember { mutableStateOf(0) }
-    val machine = state.machine
-    val isFree = machine?.free ?: (state.usage?.tier == "free")
+    var webhookUrl by remember { mutableStateOf("") }
+    var channelError by remember { mutableStateOf("") }
+    var idleMinutes by remember {
+        mutableIntStateOf(((machine?.autoSuspendSeconds ?: 1800) / 60).coerceIn(5, 120))
+    }
+    val free = machine?.free
+
+    fun saveChannels(): Boolean {
+        channelError = ""
+        if (telegramToken.isNotBlank()) {
+            if (!Regex("^\\d{5,}:[A-Za-z0-9_-]{20,}$").matches(telegramToken.trim())) {
+                channelError = "Telegram token"
+                return false
+            }
+            store.telegramToken = telegramToken.trim()
+            telegramToken = ""
+        }
+        if (telegramChat.isNotBlank()) {
+            store.telegramChatId = telegramChat.trim()
+            telegramChat = ""
+        }
+        if (webhookUrl.isNotBlank()) {
+            val url = webhookUrl.trim()
+            if (!url.startsWith("https://")) {
+                channelError = "Webhook URL"
+                return false
+            }
+            store.webhookUrl = url
+            webhookUrl = ""
+        }
+        if (telegramOn && (store.telegramToken.isBlank() || store.telegramChatId.isBlank())) {
+            channelError = "Telegram token + Chat ID"
+            return false
+        }
+        if (webhookOn && store.webhookUrl.isBlank()) {
+            channelError = "Webhook URL"
+            return false
+        }
+        store.telegramOn = telegramOn
+        store.webhookOn = webhookOn
+        return true
+    }
+
+    fun applySchedule(): Boolean {
+        val start = parseTimeMinutes(scheduleStart)
+        val end = parseTimeMinutes(scheduleEnd)
+        if (start == null || end == null) {
+            toast(context, "HH:mm")
+            return false
+        }
+        store.scheduleOn = scheduleOn
+        store.scheduleStartMin = start
+        store.scheduleEndMin = end
+        store.scheduleDays = scheduleDays
+        store.schedulePauseAtEnd = pauseAtEnd
+        return true
+    }
 
     ScreenScaffold("Settings", state) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column {
+            Eyebrow("Connection")
+            Spacer(Modifier.height(8.dp))
             Card {
-                SectionTitle("API key")
+                PilotTextField(
+                    keyText, { keyText = it }, "InstaBox API key",
+                    password = true, placeholder = "ibk_…",
+                )
+                if (state.hasKey) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(true)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Saved", color = PilotColors.Green, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (machine != null) {
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                machine.name, color = PilotColors.Muted,
+                                fontSize = 12.sp, fontFamily = PilotMono,
+                                maxLines = 1, softWrap = false,
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
-                PilotTextField(keyText, { keyText = it }, "InstaBox API key", password = true)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton(
-                        "Save", null, filled = true,
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButton(
+                        "Save", Icons.Rounded.Save, filled = true,
                         enabled = keyText.trim().startsWith("ibk_"),
                         modifier = Modifier.weight(1f),
                     ) {
                         store.apiKey = keyText.trim()
                         keyText = ""
                         state.hasKey = true
+                        scope.launch { state.refresh(Screen.Settings) }
                         toast(context, "Saved")
+                    }
+                    SmallButton("Test key", Icons.Rounded.Key, modifier = Modifier.weight(1f)) {
                         scope.launch {
-                            state.refresh(Screen.Overview)
-                            if (state.machine != null) onKeySaved()
+                            state.refresh(Screen.Settings)
+                            toast(
+                                context,
+                                when {
+                                    !state.hasKey -> "No key"
+                                    state.error != null -> state.error!!
+                                    state.machine != null -> "Saved"
+                                    else -> "Failed"
+                                },
+                            )
                         }
                     }
-                    ActionButton("Remove", null, filled = false, danger = true, modifier = Modifier.weight(1f)) {
+                    SmallButton("Clear", Icons.Rounded.Delete, danger = true, modifier = Modifier.weight(1f)) {
                         store.clearApiKey()
                         state.hasKey = false
-                        toast(context, "Removed")
+                        scope.launch { state.refresh(Screen.Settings) }
+                        toast(context, "Cleared")
                     }
                 }
-                ValueRow("Key", if (state.hasKey) "Saved" else "Not set")
-                ValueRow("Machine", machine?.name ?: store.machineName.ifBlank { "—" })
             }
 
+            Spacer(Modifier.height(20.dp))
+            Eyebrow("Run")
+            Spacer(Modifier.height(8.dp))
             Card {
-                SectionTitle("Auto-pause")
-                Spacer(Modifier.height(8.dp))
-                if (isFree) {
-                    ValueRow("Idle", "30 min · Free")
-                } else if (machine == null) {
-                    ValueRow("Idle", "—")
-                } else {
+                if (free == true) {
+                    ValueRow("Auto-pause when idle", "30 min")
+                } else if (free == false) {
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        listOf(5, 10, 15, 20, 30).forEach { minutes ->
-                            Chip(
-                                "$minutes min",
-                                machine.autoSuspendSeconds == minutes * 60,
-                                Modifier.weight(1f),
-                            ) {
-                                val api = state.api() ?: return@Chip
-                                val id = machine?.id ?: return@Chip
-                                scope.launch {
-                                    try {
-                                        withContext(Dispatchers.IO) {
-                                            api.patchAutoSuspend(id, minutes * 60)
+                        Text(
+                            "Auto-pause when idle", color = PilotColors.Text,
+                            fontSize = 14.5.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5, 10, 15, 20, 30).forEach { minutes ->
+                                Chip("$minutes", idleMinutes == minutes) {
+                                    idleMinutes = minutes
+                                    val api = state.api()
+                                    val id = machine?.id
+                                    if (api != null && id != null) {
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) {
+                                                    api.patchAutoSuspend(id, minutes * 60)
+                                                }
+                                                state.refresh(Screen.Settings)
+                                            } catch (e: Exception) {
+                                                if (e is CancellationException) throw e
+                                                toast(context, Logic.cleanError(e) ?: "Failed")
+                                            }
                                         }
-                                        state.refresh(Screen.Settings)
-                                    } catch (e: Exception) {
-                                        if (e is CancellationException) throw e
-                                        toast(context, Logic.cleanError(e) ?: "Failed")
                                     }
                                 }
                             }
                         }
                     }
+                    Text("min", color = PilotColors.Dim, fontSize = 11.sp)
+                } else {
+                    ValueRow("Auto-pause when idle", "—")
                 }
-            }
-
-            Card {
-                SectionTitle("Protection")
+                RowDivider()
+                ToggleRow(
+                    "Cap protection", protectionOn,
+                    value = "$threshold min",
+                ) { enabled ->
+                    protectionOn = enabled
+                    store.protectionOn = enabled
+                }
                 Spacer(Modifier.height(8.dp))
-                ToggleRow("Cap protection", protectionOn) {
-                    protectionOn = it
-                    store.protectionOn = it
-                }
+                Eyebrow("Cycle length")
+                Spacer(Modifier.height(8.dp))
                 Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.fillMaxWidth()
+                        .clip(ControlShape)
+                        .background(PilotColors.SurfaceAlt)
+                        .border(1.dp, PilotColors.Border, ControlShape)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     listOf(90, 100, 110).forEach { minutes ->
-                        Chip("$minutes min", threshold == minutes, Modifier.weight(1f)) {
-                            threshold = minutes
-                            store.protectionThresholdMin = minutes
+                        Box(
+                            Modifier.weight(1f).height(40.dp)
+                                .clip(ControlShape)
+                                .background(
+                                    if (threshold == minutes) PilotColors.Amber
+                                    else Color.Transparent
+                                )
+                                .clickable {
+                                    threshold = minutes
+                                    store.protectionThresholdMin = minutes
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "$minutes",
+                                color = if (threshold == minutes) {
+                                    PilotColors.AmberInk
+                                } else PilotColors.Muted,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (threshold == minutes) {
+                                    FontWeight.Bold
+                                } else FontWeight.SemiBold,
+                                maxLines = 1, softWrap = false,
+                            )
                         }
                     }
                 }
-                ValueRow("Last cycle", formatDateTime(store.protectionLastCycleMs.takeIf { it > 0 }))
-                ValueRow("Cycles", "${store.protectionCycles}")
-                if (store.protectionFailed) {
-                    ValueRow("Status", "Failed")
+                if (store.protectionLastCycleMs > 0 || store.protectionCycles > 0) {
+                    Spacer(Modifier.height(8.dp))
+                    ValueRow("Last cycle", formatDateTime(store.protectionLastCycleMs))
+                    ValueRow("Cycles", "${store.protectionCycles}")
+                    if (store.protectionFailed) {
+                        ValueRow("Failed", "Yes")
+                    }
+                }
+                RowDivider()
+                ToggleRow(
+                    "Keep-awake schedule", scheduleOn,
+                    value = if (scheduleOn) "$scheduleStart–$scheduleEnd" else "Off",
+                ) { enabled ->
+                    scheduleOn = enabled
+                    store.scheduleOn = enabled
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        PilotTextField(
+                            scheduleStart, { scheduleStart = it }, "From",
+                            placeholder = "09:00",
+                        )
+                    }
+                    Box(Modifier.weight(1f)) {
+                        PilotTextField(
+                            scheduleEnd, { scheduleEnd = it }, "To",
+                            placeholder = "23:00",
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val labels = listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
+                    labels.forEachIndexed { index, label ->
+                        val day = index + 1
+                        val on = day in scheduleDays
+                        Box(
+                            Modifier.weight(1f).height(40.dp)
+                                .clip(ControlShape)
+                                .background(PilotColors.SurfaceAlt)
+                                .border(
+                                    1.dp,
+                                    if (on) PilotColors.Amber else PilotColors.Border,
+                                    ControlShape,
+                                )
+                                .clickable {
+                                    scheduleDays = if (on) {
+                                        scheduleDays - day
+                                    } else scheduleDays + day
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                color = if (on) PilotColors.Amber else PilotColors.Muted,
+                                fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 1, softWrap = false,
+                            )
+                        }
+                    }
+                }
+                ToggleRow("Pause at end", pauseAtEnd) { enabled ->
+                    pauseAtEnd = enabled
+                    store.schedulePauseAtEnd = enabled
+                }
+                ActionButton(
+                    "Apply", Icons.Rounded.Save,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (applySchedule()) toast(context, "Saved")
                 }
             }
 
+            Spacer(Modifier.height(20.dp))
+            Eyebrow("Guard")
+            Spacer(Modifier.height(8.dp))
             Card {
-                SectionTitle("Alerts")
-                Spacer(Modifier.height(8.dp))
-                ToggleRow("Notifications", alertsOn) {
-                    alertsOn = it
-                    store.alertsOn = it
+                ToggleRow("Background guard", guardOn) { enabled ->
+                    guardOn = enabled
+                    store.guardOn = enabled
+                    if (enabled) GuardService.start(context) else GuardService.stop(context)
                 }
-                ToggleRow("Slept", alertPaused) { alertPaused = it; store.alertPaused = it }
-                ToggleRow("Awake", alertAwake) { alertAwake = it; store.alertAwake = it }
-                ToggleRow("Cooldown", alertCooldown) { alertCooldown = it; store.alertCooldown = it }
-                ToggleRow("Disk 80%", alertDisk) { alertDisk = it; store.alertDisk = it }
-                ToggleRow("Egress 80 GiB", alertEgress) { alertEgress = it; store.alertEgress = it }
-                ToggleRow("Container exited", alertContainer) {
-                    alertContainer = it; store.alertContainer = it
+                RowDivider()
+                ToggleRow("Notifications", alertsOn) { enabled ->
+                    alertsOn = enabled
+                    store.alertsOn = enabled
                 }
-                Spacer(Modifier.height(10.dp))
-                ActionButton("Test notification", null, filled = false, modifier = Modifier.fillMaxWidth()) {
-                    Notify.post(context, 200, Notify.CH_ALERTS, "Pilot", "Test notification")
-                }
-                ValueRow(
-                    "Permission",
-                    if (Notify.canNotify(context)) "Allowed" else "Blocked",
-                )
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("Telegram")
-                Spacer(Modifier.height(8.dp))
-                ToggleRow("Telegram", telegramOn) {
-                    telegramOn = it
-                    store.telegramOn = it
-                }
-                PilotTextField(telegramTokenText, { telegramTokenText = it }, "Bot token", password = true)
-                Spacer(Modifier.height(10.dp))
-                PilotTextField(telegramChatText, { telegramChatText = it }, "Chat ID", password = true)
-                ValueRow(
-                    "Telegram key",
-                    if (channelsSavedTick >= 0 && store.telegramToken.isNotBlank() &&
-                        store.telegramChatId.isNotBlank()
-                    ) "Saved" else "Not set",
-                )
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("Webhook")
-                Spacer(Modifier.height(8.dp))
-                ToggleRow("Webhook", webhookOn) {
-                    webhookOn = it
-                    store.webhookOn = it
-                }
-                PilotTextField(webhookText, { webhookText = it }, "Webhook URL", password = true)
-                ValueRow(
-                    "Webhook URL",
-                    if (channelsSavedTick >= 0 && store.webhookUrl.isNotBlank()) "Saved" else "Not set",
-                )
-                channelError?.let { err ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(err, color = PilotColors.Red, fontSize = 14.sp)
-                }
-                Spacer(Modifier.height(10.dp))
-                ActionButton("Save channels", null, filled = true, modifier = Modifier.fillMaxWidth()) {
-                    val err = saveChannels(
-                        store, telegramTokenText, telegramChatText, webhookText,
-                        telegramOn, webhookOn,
-                    )
-                    if (err != null) {
-                        channelError = err
-                    } else {
-                        channelError = null
-                        telegramTokenText = ""
-                        telegramChatText = ""
-                        webhookText = ""
-                        channelsSavedTick += 1
-                        toast(context, "Saved")
+                if (alertsOn) {
+                    var slept by remember { mutableStateOf(store.alertPaused) }
+                    var awake by remember { mutableStateOf(store.alertAwake) }
+                    var cooldown by remember { mutableStateOf(store.alertCooldown) }
+                    var disk by remember { mutableStateOf(store.alertDisk) }
+                    var egress by remember { mutableStateOf(store.alertEgress) }
+                    var containerExited by remember { mutableStateOf(store.alertContainer) }
+                    ToggleRow("Slept", slept) { slept = it; store.alertPaused = it }
+                    ToggleRow("Awake", awake) { awake = it; store.alertAwake = it }
+                    ToggleRow("Cooldown", cooldown) {
+                        cooldown = it; store.alertCooldown = it
+                    }
+                    ToggleRow("Disk 80%", disk) { disk = it; store.alertDisk = it }
+                    ToggleRow("Egress 80%", egress) {
+                        egress = it; store.alertEgress = it
+                    }
+                    ToggleRow("Container exited", containerExited) {
+                        containerExited = it; store.alertContainer = it
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallButton("Test notification", null, modifier = Modifier.weight(1f)) {
+                            Notify.post(context, 200, Notify.CH_ALERTS, "Pilot", "Test notification")
+                        }
+                        SmallButton("Permission", null, modifier = Modifier.weight(1f)) {
+                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                (context as? android.app.Activity)?.requestPermissions(
+                                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7,
+                                )
+                            }
+                        }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionButton("Test Telegram", null, filled = false, modifier = Modifier.weight(1f)) {
-                        val err = saveChannels(
-                            store, telegramTokenText, telegramChatText, webhookText,
-                            telegramOn, webhookOn,
-                        )
-                        if (err != null) {
-                            channelError = err
-                            return@ActionButton
-                        }
-                        channelError = null
-                        telegramTokenText = ""; telegramChatText = ""; webhookText = ""
-                        channelsSavedTick += 1
-                        val token = store.telegramToken
-                        val chatId = store.telegramChatId
-                        if (token.isBlank() || chatId.isBlank()) {
-                            channelError = "Telegram not set"
-                            return@ActionButton
-                        }
+                Spacer(Modifier.height(8.dp))
+                ValueRow("Check", if (guardOn) "Every 1 min" else "Every 15 min")
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Eyebrow("Alerts")
+            Spacer(Modifier.height(8.dp))
+            Card {
+                ToggleRow(
+                    "Telegram", telegramOn,
+                    value = if (telegramOn) "On" else "Off",
+                ) { telegramOn = it }
+                PilotTextField(
+                    telegramToken, { telegramToken = it }, "Bot token",
+                    password = true, placeholder = "123456:ABC…",
+                )
+                Spacer(Modifier.height(12.dp))
+                PilotTextField(
+                    telegramChat, { telegramChat = it }, "Chat ID",
+                    placeholder = "123456789",
+                )
+                if (store.telegramToken.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(true)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Saved", color = PilotColors.Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                SmallButton("Send test", Icons.Rounded.Send) {
+                    if (saveChannels()) {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
-                                Channels.sendTelegram(token, chatId, "Pilot · Test")
+                                Channels.sendTelegram(
+                                    store.telegramToken, store.telegramChatId,
+                                    "Pilot · Test",
+                                )
                             }
-                            result.onSuccess { toast(context, "Sent") }
-                                .onFailure {
-                                    store.addActivity("Telegram failed · ${it.message}")
-                                    toast(context, it.message ?: "Failed")
-                                }
+                            toast(
+                                context,
+                                result.exceptionOrNull()?.message ?: "Sent",
+                            )
+                            state.refresh(Screen.Settings)
                         }
                     }
-                    ActionButton("Test webhook", null, filled = false, modifier = Modifier.weight(1f)) {
-                        val err = saveChannels(
-                            store, telegramTokenText, telegramChatText, webhookText,
-                            telegramOn, webhookOn,
-                        )
-                        if (err != null) {
-                            channelError = err
-                            return@ActionButton
-                        }
-                        channelError = null
-                        telegramTokenText = ""; telegramChatText = ""; webhookText = ""
-                        channelsSavedTick += 1
-                        val url = store.webhookUrl
-                        if (url.isBlank()) {
-                            channelError = "Webhook not set"
-                            return@ActionButton
-                        }
+                }
+                RowDivider()
+                ToggleRow(
+                    "Webhook", webhookOn,
+                    value = if (webhookOn) "On" else "Off",
+                ) { webhookOn = it }
+                PilotTextField(
+                    webhookUrl, { webhookUrl = it }, "Webhook URL",
+                    placeholder = "https://…",
+                )
+                if (store.webhookUrl.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusDot(true)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Saved", color = PilotColors.Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                SmallButton("Send test", Icons.Rounded.Webhook) {
+                    if (saveChannels()) {
                         scope.launch {
                             val result = withContext(Dispatchers.IO) {
                                 Channels.sendWebhook(
-                                    url, "test",
-                                    store.machineName, "Pilot · Test",
+                                    store.webhookUrl, "test",
+                                    machine?.name ?: "personal", "Pilot · Test",
                                 )
                             }
-                            result.onSuccess { toast(context, "Sent") }
-                                .onFailure {
-                                    store.addActivity("Webhook failed · ${it.message}")
-                                    toast(context, it.message ?: "Failed")
-                                }
+                            toast(
+                                context,
+                                result.exceptionOrNull()?.message ?: "Sent",
+                            )
+                            state.refresh(Screen.Settings)
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                ActionButton(
-                    "Clear channels", null, filled = false, danger = true,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    store.clearChannels()
-                    telegramOn = false
-                    webhookOn = false
-                    telegramTokenText = ""
-                    telegramChatText = ""
-                    webhookText = ""
-                    channelError = null
-                    channelsSavedTick += 1
-                    toast(context, "Removed")
+                if (channelError.isNotBlank()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(channelError, color = PilotColors.Red, fontSize = 13.sp)
                 }
-            }
-
-            Card {
-                SectionTitle("Keep-awake schedule")
-                Spacer(Modifier.height(8.dp))
-                ToggleRow("Schedule", scheduleOn) {
-                    scheduleOn = it
-                    store.scheduleOn = it
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        PilotTextField(startText, { startText = it }, "From", keyboardType = KeyboardType.Number)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallButton("Save channels", Icons.Rounded.Save, modifier = Modifier.weight(1f)) {
+                        if (saveChannels()) toast(context, "Saved")
                     }
-                    Box(Modifier.weight(1f)) {
-                        PilotTextField(endText, { endText = it }, "To", keyboardType = KeyboardType.Number)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf("M" to 1, "T" to 2, "W" to 3, "T" to 4, "F" to 5, "S" to 6, "S" to 7)
-                        .forEach { (label, day) ->
-                            Chip(label, day in days, Modifier.weight(1f)) {
-                                days = if (day in days) days - day else days + day
-                                store.scheduleDays = days
-                            }
-                        }
-                }
-                ToggleRow("Pause at end", pauseAtEnd) {
-                    pauseAtEnd = it
-                    store.schedulePauseAtEnd = it
-                }
-                ActionButton("Apply", null, filled = true, modifier = Modifier.fillMaxWidth()) {
-                    val start = parseTimeMinutes(startText)
-                    val end = parseTimeMinutes(endText)
-                    if (start == null || end == null) {
-                        toast(context, "Use HH:mm")
-                    } else {
-                        store.scheduleStartMin = start
-                        store.scheduleEndMin = end
-                        toast(context, "Saved")
+                    SmallButton("Clear channels", Icons.Rounded.Delete, danger = true, modifier = Modifier.weight(1f)) {
+                        store.telegramOn = false
+                        store.webhookOn = false
+                        store.telegramToken = ""
+                        store.telegramChatId = ""
+                        store.webhookUrl = ""
+                        telegramOn = false
+                        webhookOn = false
+                        telegramToken = ""
+                        telegramChat = ""
+                        webhookUrl = ""
+                        toast(context, "Cleared")
                     }
                 }
             }
 
-            Card {
-                SectionTitle("Background guard")
-                Spacer(Modifier.height(8.dp))
-                ToggleRow("Guard service", guardOn) {
-                    guardOn = it
-                    store.guardOn = it
-                    if (it) GuardService.start(context) else GuardService.stop(context)
-                }
-                ValueRow("Check", if (guardOn) "Every 1 min" else "Every 15 min")
+            Spacer(Modifier.height(20.dp))
+            Column(Modifier.fillMaxWidth().panel().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                ValueRow("Pilot", "v1.0")
+                RowDivider()
+                ValueRow("Machine", machine?.name ?: "personal")
+                RowDivider()
+                ValueRow(
+                    "Plan",
+                    when {
+                        machine == null -> "—"
+                        machine.free -> "Free · ${machine.vcpus} vCPU · ${machine.memMiB / 1024} GiB"
+                        else -> "Paid · ${machine.vcpus} vCPU · ${machine.memMiB / 1024} GiB"
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            ActionButton(
+                "Save all", Icons.Rounded.Save, filled = true,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val scheduleOk = applySchedule()
+                val channelsOk = saveChannels()
+                store.protectionOn = protectionOn
+                store.protectionThresholdMin = threshold
+                store.alertsOn = alertsOn
+                store.guardOn = guardOn
+                if (scheduleOk && channelsOk) toast(context, "Saved")
             }
         }
     }
-}
-
-private fun minutesToTime(minutes: Int): String =
-    "%02d:%02d".format(minutes / 60, minutes % 60)
-
-private fun parseTimeMinutes(text: String): Int? {
-    val parts = text.trim().split(":")
-    if (parts.size != 2) return null
-    val hour = parts[0].toIntOrNull() ?: return null
-    val minute = parts[1].toIntOrNull() ?: return null
-    if (hour !in 0..23 || minute !in 0..59) return null
-    return hour * 60 + minute
-}
-
-/** Validate + save entered channel secrets. Empty field = keep saved value. */
-private fun saveChannels(
-    store: Store,
-    tokenText: String,
-    chatText: String,
-    webhookText: String,
-    telegramOn: Boolean,
-    webhookOn: Boolean,
-): String? {
-    val token = tokenText.trim().ifBlank { store.telegramToken }
-    val chatId = chatText.trim().ifBlank { store.telegramChatId }
-    val webhook = webhookText.trim().ifBlank { store.webhookUrl }
-    if (tokenText.isNotBlank() && !Logic.isValidTelegramToken(tokenText)) {
-        return "Invalid bot token"
-    }
-    if (chatText.isNotBlank() && !Logic.isValidTelegramChatId(chatText)) {
-        return "Invalid chat ID"
-    }
-    if (webhookText.isNotBlank() && !Logic.isValidHttpsUrl(webhookText)) {
-        return "Invalid webhook URL · https required"
-    }
-    if (telegramOn && (token.isBlank() || chatId.isBlank())) return "Telegram not set"
-    if (telegramOn && !Logic.isValidTelegramToken(token)) return "Invalid bot token"
-    if (telegramOn && !Logic.isValidTelegramChatId(chatId)) return "Invalid chat ID"
-    if (webhookOn && webhook.isBlank()) return "Webhook not set"
-    if (webhookOn && !Logic.isValidHttpsUrl(webhook)) {
-        return "Invalid webhook URL · https required"
-    }
-    if (tokenText.isNotBlank()) store.telegramToken = tokenText.trim()
-    if (chatText.isNotBlank()) store.telegramChatId = chatText.trim()
-    if (webhookText.isNotBlank()) store.webhookUrl = webhookText.trim()
-    return null
 }

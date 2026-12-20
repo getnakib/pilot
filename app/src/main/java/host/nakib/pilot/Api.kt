@@ -146,7 +146,7 @@ class Api(private val apiKey: String) {
             .url(BASE + path)
             .header("X-API-Key", apiKey)
             .header("Accept", "application/json")
-            .header("User-Agent", "Pilot/0.1.3")
+            .header("User-Agent", "Pilot/1.0")
         if (idempotency) builder.header("Idempotency-Key", "pilot-" + UUID.randomUUID())
         extraHeaders.forEach { (k, v) -> builder.header(k, v) }
         when (method) {

@@ -43,7 +43,7 @@ object Channels {
         body.put("text", text)
         val request = Request.Builder()
             .url("https://api.telegram.org/bot$token/sendMessage")
-            .header("User-Agent", "Pilot/0.1.3")
+            .header("User-Agent", "Pilot/1.0")
             .post(body.toString().toRequestBody(jsonMedia))
             .build()
         return try {
@@ -80,7 +80,7 @@ object Channels {
         }
         val request = Request.Builder()
             .url(url.trim())
-            .header("User-Agent", "Pilot/0.1.3")
+            .header("User-Agent", "Pilot/1.0")
             .header("X-Pilot-Event", event)
             .post(Logic.webhookJson(event, machine, message, timestampMs).toRequestBody(jsonMedia))
             .build()
