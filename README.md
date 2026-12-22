@@ -1,5 +1,9 @@
 # Pilot
 
+**Status:** Working app, v1.0.1. Built for my own InstaBox machine; you need an InstaBox account and API key to use it.
+
+**Stack:** Kotlin, Jetpack Compose, Material 3. minSdk 26, targetSdk 37, package `host.nakib.pilot`.
+
 Native Android companion for an InstaBox machine. Kotlin + Jetpack Compose,
 no WebView. v1.0 "Night Rack": graphite dark, amber = alive/power, cool
 blue = instrument readings, giant mono cap countdown, touchable server
@@ -46,3 +50,11 @@ cycle can be missed; the web companion remains the always-on watcher.
 Fonts: bundled subset of Noto Sans / Noto Sans Mono (SIL Open Font
 License 1.1) in `app/src/main/res/font/`, so the app does not inherit
 decorative system/theme fonts.
+
+## License
+
+No license file — all rights reserved. The code is public to read; reuse needs permission.
+
+## Author
+
+Al Sami Sadman Nakib — get.nakib@gmail.com
